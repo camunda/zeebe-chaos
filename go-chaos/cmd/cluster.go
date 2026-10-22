@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/camunda/zeebe-chaos/go-chaos/internal"
+	"github.com/camunda/zeebe-chaos/go-chaos/internal/poll"
 	"github.com/spf13/cobra"
 )
 
@@ -298,9 +299,9 @@ func waitForChange(actuator internal.Actuator, changeId int64, timeout time.Dura
 // A failing query (e.g. the gateway pod we are port-forwarded to is briefly unavailable) is retried
 // after the same interval as a successful one and does not shorten the time budget.
 func waitForChangeWith(queryTopology func() (*CurrentTopology, error), changeId int64, timeout time.Duration, interval time.Duration) error {
-	deadline := time.Now().Add(timeout)
+	poller := poll.New(timeout, interval)
 	var lastQueryErr error
-	for i := 1; ; i++ {
+	for i := range poller.AttemptsWithSleep() {
 		topology, err := queryTopology()
 		if err != nil {
 			lastQueryErr = err
@@ -338,17 +339,13 @@ func waitForChangeWith(queryTopology func() (*CurrentTopology, error), changeId 
 			}
 		}
 
-		if !time.Now().Add(interval).Before(deadline) {
-			break
-		}
-		internal.LogVerbose("Waiting %s before checking again. Iteration %d", interval, i)
-		time.Sleep(interval)
+		internal.LogVerbose("Waiting %s before checking again. Iteration %d", interval, i+1)
 	}
 
 	if lastQueryErr != nil {
-		return fmt.Errorf("change %d did not complete within %s, the last topology query failed: %w", changeId, timeout, lastQueryErr)
+		return fmt.Errorf("change %d did not complete within %s, the last topology query failed: %w", changeId, poller.Timeout(), lastQueryErr)
 	}
-	return fmt.Errorf("change %d did not complete within %s", changeId, timeout)
+	return fmt.Errorf("change %d did not complete within %s", changeId, poller.Timeout())
 }
 
 type failoverStep string
@@ -387,12 +384,10 @@ func forceFailover(flags *Flags) error {
 	actuator, closePortForward := k8Client.MustActuatorPortForward()
 	defer closePortForward()
 
-	timeout := time.Minute * 5
-	interval := time.Second * 5
-	deadline := time.Now().Add(timeout)
+	poller := poll.New(time.Minute*5, time.Second*5)
 	var lastQueryErr error
 
-	for time.Now().Before(deadline) {
+	for range poller.AttemptsWithSleep() {
 		topology, err := QueryTopology(actuator)
 		if err != nil {
 			lastQueryErr = err
@@ -406,7 +401,7 @@ func forceFailover(flags *Flags) error {
 			case failoverStepWaitForPendingChange:
 				internal.LogInfo("Cluster is already changing, waiting for change %d to complete", topology.PendingChange.Id)
 				// The pending change shares the overall budget instead of getting a fresh timeout.
-				err = waitForChange(actuator, topology.PendingChange.Id, time.Until(deadline))
+				err = waitForChange(actuator, topology.PendingChange.Id, poller.Remaining())
 				ensureNoError(err)
 				continue
 			case failoverStepForceRemove:
@@ -414,18 +409,13 @@ func forceFailover(flags *Flags) error {
 				changeResponse, err := sendScaleRequest(actuator, brokersToRemove, 0, true, -1)
 				ensureNoError(err)
 
-				err = waitForChange(actuator, changeResponse.ChangeId, timeout)
+				err = waitForChange(actuator, changeResponse.ChangeId, poller.Timeout())
 				ensureNoError(err)
 				return nil
 			case failoverStepWaitForBrokers:
 				internal.LogInfo("Waiting for %d brokers in topology, found %d", flags.brokers, len(topology.Brokers))
 			}
 		}
-
-		if !time.Now().Add(interval).Before(deadline) {
-			break
-		}
-		time.Sleep(interval)
 	}
 
 	if lastQueryErr != nil {
