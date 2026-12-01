@@ -71,14 +71,13 @@ type Flags struct {
 	all bool
 
 	// verify
-	version        int
-	bpmnProcessId  string
-	timeoutInSec   int
-	kubeConfigPath string
-	namespace      string
-	instanceCount  int
-	jobCount       int
-	jobType        string
+	version       int
+	bpmnProcessId string
+	timeoutInSec  int
+	namespace     string
+	instanceCount int
+	jobCount      int
+	jobType       string
 
 	// cluster
 	changeId          int64
@@ -126,7 +125,6 @@ func NewCmd() *cobra.Command {
 
 	rootCmd.PersistentFlags().BoolVarP(&Verbose, "verbose", "v", false, "verbose output")
 	rootCmd.PersistentFlags().BoolVarP(&JsonLogging, "jsonLogging", "", false, "json logging output")
-	rootCmd.PersistentFlags().StringVar(&flags.kubeConfigPath, "kubeconfig", "", "path the the kube config that will be used")
 	rootCmd.PersistentFlags().StringVarP(&flags.namespace, "namespace", "n", "", "connect to the given namespace")
 	rootCmd.PersistentFlags().StringVarP(&DockerImageTag, "dockerImageTag", "", DockerImageTag, "use the given docker image tag for deployed resources, e.g. worker/starter")
 	// auth flags
@@ -158,7 +156,7 @@ func NewCmd() *cobra.Command {
 }
 
 func createK8ClientWithFlags(flags *Flags) (internal.K8Client, error) {
-	return internal.CreateK8Client(flags.kubeConfigPath, flags.namespace)
+	return internal.CreateK8Client(flags.namespace)
 }
 
 func Execute() {

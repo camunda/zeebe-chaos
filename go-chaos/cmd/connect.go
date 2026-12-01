@@ -31,7 +31,7 @@ func AddConnectCmd(rootCmd *cobra.Command, flags *Flags) {
 		Short: "Connect Zeebe Brokers",
 		Long:  `Connect all Zeebe Brokers again, after they have been disconnected.`,
 		Run: func(cmd *cobra.Command, args []string) {
-			err := backend.ConnectBrokers(flags.kubeConfigPath, flags.namespace)
+			err := backend.ConnectBrokers(flags.namespace)
 			ensureNoError(err)
 		},
 	}
@@ -41,7 +41,7 @@ func AddConnectCmd(rootCmd *cobra.Command, flags *Flags) {
 		Short: "Connect Zeebe Gateway",
 		Long:  `Connect all Zeebe Gateway again, after it has been disconnected.`,
 		Run: func(cmd *cobra.Command, args []string) {
-			err := backend.ConnectGateway(flags.kubeConfigPath, flags.namespace)
+			err := backend.ConnectGateway(flags.namespace)
 			ensureNoError(err)
 		},
 	}

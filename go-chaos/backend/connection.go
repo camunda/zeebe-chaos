@@ -23,8 +23,8 @@ import (
 	v1 "k8s.io/api/core/v1"
 )
 
-func ConnectBrokers(kubeConfigPath string, namespace string) error {
-	k8Client, err := internal.CreateK8Client(kubeConfigPath, namespace)
+func ConnectBrokers(namespace string) error {
+	k8Client, err := internal.CreateK8Client(namespace)
 	if err != nil {
 		return err
 	}
@@ -56,8 +56,8 @@ func ConnectBrokers(kubeConfigPath string, namespace string) error {
 	return errors.Join(errs...)
 }
 
-func ConnectGateway(kubeConfigPath string, namespace string) error {
-	k8Client, err := internal.CreateK8Client(kubeConfigPath, namespace)
+func ConnectGateway(namespace string) error {
+	k8Client, err := internal.CreateK8Client(namespace)
 	if err != nil {
 		return err
 	}
@@ -90,8 +90,8 @@ type DisconnectBrokerCfg struct {
 	OneDirection bool
 }
 
-func DisconnectBroker(kubeConfigPath string, namespace string, disconnectBrokerCfg DisconnectBrokerCfg, credentials *internal.ClientCredentials) error {
-	k8Client, err := prepareBrokerDisconnect(kubeConfigPath, namespace)
+func DisconnectBroker(namespace string, disconnectBrokerCfg DisconnectBrokerCfg, credentials *internal.ClientCredentials) error {
+	k8Client, err := prepareBrokerDisconnect(namespace)
 
 	zbClient, closeFn, err := ConnectToZeebeCluster(k8Client, credentials)
 	if err != nil {
@@ -125,8 +125,8 @@ type DisconnectGatewayCfg struct {
 	BrokerCfg       Broker
 }
 
-func DisconnectGateway(kubeConfigPath string, namespace string, disconnectGatewayCfg DisconnectGatewayCfg, credentials *internal.ClientCredentials) error {
-	k8Client, zbClient, closeFn, err := prepareGatewayDisconnect(kubeConfigPath, namespace, credentials)
+func DisconnectGateway(namespace string, disconnectGatewayCfg DisconnectGatewayCfg, credentials *internal.ClientCredentials) error {
+	k8Client, zbClient, closeFn, err := prepareGatewayDisconnect(namespace, credentials)
 	if err != nil {
 		return err
 	}
@@ -160,8 +160,8 @@ func DisconnectGateway(kubeConfigPath string, namespace string, disconnectGatewa
 	return nil
 }
 
-func prepareGatewayDisconnect(kubeConfigPath string, namespace string, credentials *internal.ClientCredentials) (internal.K8Client, zbc.Client, func(), error) {
-	k8Client, err := prepareBrokerDisconnect(kubeConfigPath, namespace)
+func prepareGatewayDisconnect(namespace string, credentials *internal.ClientCredentials) (internal.K8Client, zbc.Client, func(), error) {
+	k8Client, err := prepareBrokerDisconnect(namespace)
 	if err != nil {
 		return k8Client, nil, nil, err
 	}
@@ -181,8 +181,8 @@ func prepareGatewayDisconnect(kubeConfigPath string, namespace string, credentia
 	return k8Client, zbClient, closeFn, nil
 }
 
-func prepareBrokerDisconnect(kubeConfigPath string, namespace string) (internal.K8Client, error) {
-	k8Client, err := internal.CreateK8Client(kubeConfigPath, namespace)
+func prepareBrokerDisconnect(namespace string) (internal.K8Client, error) {
+	k8Client, err := internal.CreateK8Client(namespace)
 	if err != nil {
 		return internal.K8Client{}, err
 	}

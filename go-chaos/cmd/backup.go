@@ -41,7 +41,7 @@ func AddBackupCommand(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "setup",
 		Short: "Configure legacy S3 backup settings on a Zeebe cluster",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return setupBackup(flags.kubeConfigPath, flags.namespace)
+			return setupBackup(flags.namespace)
 		},
 	}
 	takeBackupCommand := &cobra.Command{

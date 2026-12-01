@@ -15,20 +15,18 @@
 package internal
 
 import (
-	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"k8s.io/client-go/util/homedir"
 )
 
 func Test_CreateK8ClientWithPath(t *testing.T) {
 	// given
-	settings := KubernetesSettings{kubeConfigPath: "kubeconfigtest.yml"}
+	t.Setenv("KUBECONFIG", "kubeconfigtest.yml")
 
 	// when
-	client, err := internalCreateClient(settings)
+	client, err := internalCreateClient("")
 
 	// then
 	assert.NoError(t, err)
@@ -39,8 +37,8 @@ func Test_CreateK8ClientWithPath(t *testing.T) {
 
 func Test_ShouldReturnNamespace(t *testing.T) {
 	// given
-	settings := KubernetesSettings{kubeConfigPath: "kubeconfigtest.yml"}
-	client, err := internalCreateClient(settings)
+	t.Setenv("KUBECONFIG", "kubeconfigtest.yml")
+	client, err := internalCreateClient("")
 	require.NoError(t, err)
 
 	// when
@@ -56,8 +54,8 @@ func Test_ShouldReturnNamespace(t *testing.T) {
 
 func Test_ShouldReturnNamespaceOverride(t *testing.T) {
 	// given
-	settings := KubernetesSettings{kubeConfigPath: "kubeconfigtest.yml", namespace: "namespace-override"}
-	client, err := internalCreateClient(settings)
+	t.Setenv("KUBECONFIG", "kubeconfigtest.yml")
+	client, err := internalCreateClient("namespace-override")
 	require.NoError(t, err)
 
 	// when
@@ -68,15 +66,4 @@ func Test_ShouldReturnNamespaceOverride(t *testing.T) {
 	// then
 	assert.Equal(t, "namespace-override", currentNamespace)
 	assert.Equal(t, currentNamespace, clientNamespace)
-}
-
-func Test_ResolveDefaultKubePath(t *testing.T) {
-	// given
-	home := homedir.HomeDir()
-
-	// when
-	settings := findKubernetesSettings("", "")
-
-	// then
-	assert.Equal(t, strings.Join([]string{home, ".kube/config"}, "/"), settings.kubeConfigPath)
 }
