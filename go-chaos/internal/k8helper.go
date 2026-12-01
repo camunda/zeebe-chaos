@@ -15,14 +15,11 @@
 package internal
 
 import (
-	"path/filepath"
-
 	"k8s.io/client-go/dynamic"
 
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/tools/clientcmd"
 	"k8s.io/client-go/tools/clientcmd/api"
-	"k8s.io/client-go/util/homedir"
 
 	// in order to authenticate with gcp
 	// https://github.com/kubernetes/client-go/issues/242#issuecomment-314642965
@@ -42,14 +39,9 @@ func (c K8Client) GetCurrentNamespace() string {
 	return namespace
 }
 
-// Creates a kubernetes client, based on the local kubeconfig
-func CreateK8Client(kubeConfigPath string, namespace string) (K8Client, error) {
-	settings := findKubernetesSettings(kubeConfigPath, namespace)
-	return createK8Client(settings)
-}
-
-func createK8Client(settings KubernetesSettings) (K8Client, error) {
-	client, err := internalCreateClient(settings)
+// Creates a kubernetes client, based on the kubeconfig found by the client-go default loading rules (KUBECONFIG or ~/.kube/config)
+func CreateK8Client(namespace string) (K8Client, error) {
+	client, err := internalCreateClient(namespace)
 	if err != nil {
 		return client, err
 	}
@@ -86,10 +78,10 @@ func prepareSaaSTargetCluster(client K8Client) error {
 	return nil
 }
 
-func internalCreateClient(settings KubernetesSettings) (K8Client, error) {
+func internalCreateClient(namespace string) (K8Client, error) {
 	clientConfig := clientcmd.NewNonInteractiveDeferredLoadingClientConfig(
-		&clientcmd.ClientConfigLoadingRules{ExplicitPath: settings.kubeConfigPath},
-		&clientcmd.ConfigOverrides{Context: api.Context{Namespace: settings.namespace}})
+		clientcmd.NewDefaultClientConfigLoadingRules(),
+		&clientcmd.ConfigOverrides{Context: api.Context{Namespace: namespace}})
 
 	k8ClientConfig, err := clientConfig.ClientConfig()
 	if err != nil {
@@ -102,9 +94,9 @@ func internalCreateClient(settings KubernetesSettings) (K8Client, error) {
 		return K8Client{}, err
 	}
 
-	namespace, _, _ := clientConfig.Namespace()
+	currentNamespace, _, _ := clientConfig.Namespace()
 
-	LogVerbose("Connecting to %s", namespace)
+	LogVerbose("Connecting to %s", currentNamespace)
 	dynamicClient, err := dynamic.NewForConfig(k8ClientConfig)
 	if err != nil {
 		return K8Client{}, err
@@ -112,23 +104,4 @@ func internalCreateClient(settings KubernetesSettings) (K8Client, error) {
 
 	client := K8Client{Clientset: clientset, ClientConfig: clientConfig, DynamicClient: dynamicClient}
 	return client, nil
-}
-
-type KubernetesSettings struct {
-	kubeConfigPath string
-	namespace      string
-}
-
-func findKubernetesSettings(kubeConfigPath string, namespace string) KubernetesSettings {
-	kubeconfig := kubeConfigPath
-	if kubeconfig == "" {
-		// based on https://github.com/kubernetes/client-go/blob/master/examples/out-of-cluster-client-configuration/main.go
-		if home := homedir.HomeDir(); home != "" {
-			kubeconfig = filepath.Join(home, ".kube", "config")
-		}
-	}
-	return KubernetesSettings{
-		kubeConfigPath: kubeconfig,
-		namespace:      namespace,
-	}
 }

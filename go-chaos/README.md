@@ -6,6 +6,12 @@ and discover potential weaknesses.
 
 Read more about it on [medium.com](https://medium.com/@zelldon91/zbchaos-a-new-fault-injection-tool-for-zeebe-cbda56c5ba8d)
 
+## Usage
+
+* The Kubernetes client supports [the default Kubernetes configuration
+  settings](https://kubernetes.io/docs/concepts/configuration/organize-cluster-access-kubeconfig/). To change the
+  Kubernetes configuration file to use, set the `KUBECONFIG` environment variable to the correct path.
+
 ## Building the project
 
 You can use the existing Makefile to build the project:

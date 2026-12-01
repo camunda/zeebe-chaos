@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.29
-FROM golang:alpine as builder
+FROM golang:alpine AS builder
 RUN apk update && apk upgrade && apk add --no-cache ca-certificates && update-ca-certificates
 WORKDIR /app
 COPY --link dist/zbchaos ./

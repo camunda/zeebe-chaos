@@ -29,6 +29,8 @@ spec:
             - mountPath: /.kube
               name: kubeconfig
           env:
+            - name: KUBECONFIG
+              value: /.kube/config
             # We use here different names for the environment variables on purpose.
             # If we use the normal ZEEBE_ environment variables we would run
             # into conflicts when using multiple zeebe clients, the env vars will always overwrite

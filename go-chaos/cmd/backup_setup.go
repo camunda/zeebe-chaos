@@ -26,8 +26,8 @@ import (
 
 // setupBackup configures the legacy broker backup settings for clusters that are
 // not provisioned with backup storage as part of their deployment.
-func setupBackup(kubeConfigPath string, namespace string) error {
-	k8Client, err := internal.CreateK8Client(kubeConfigPath, namespace)
+func setupBackup(namespace string) error {
+	k8Client, err := internal.CreateK8Client(namespace)
 	if err != nil {
 		return err
 	}
