@@ -26,10 +26,6 @@ spec:
               cpu: 2
               memory: 500Mi
           volumeMounts:
-            # TODO: remove in favor of the kubeconfig-teleport secrets
-            - mountPath: /.kube
-              name: kubeconfig
-            # TODO: mount on /.kube folder to replace the static credentials
             - mountPath: /.kube-teleport
               name: kubeconfig-teleport
           env:
@@ -59,15 +55,6 @@ spec:
             - secretRef:
                 name: zeebe-backup-store-s3
       volumes:
-        # TODO: remove once not mounted anymore
-        - name: kubeconfig
-          secret:
-            defaultMode: 420
-            items:
-              - key: kubeconfig
-                path: config
-            secretName: zbchaos-worker-kubeconfig
-
         # Mount the Teleport-generated Kubernetes secrets to connect to the
         # target Kubernetes cluster to do chaos on.
         - name: kubeconfig-teleport
