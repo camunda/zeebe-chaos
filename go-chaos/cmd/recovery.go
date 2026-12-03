@@ -118,7 +118,10 @@ func restoreBackup(flags *Flags) error {
 }
 
 func withRESTClient(k8Client internal.K8Client, flags *Flags, action func(*orchestrationRESTClient) error) error {
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 8080)
+	port, closePortForward, err := k8Client.GatewayPortForward(0, 8080)
+	if err != nil {
+		return err
+	}
 	defer closePortForward()
 	client, err := newOrchestrationRESTClient(port, makeClientCredentials(flags))
 	if err != nil {

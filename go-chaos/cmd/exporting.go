@@ -34,7 +34,9 @@ func AddExportingCmds(rootCmd *cobra.Command, flags *Flags) {
 		Short: "Pause exporting on all partitions",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			return pauseExporting(k8Client)
 		},
 	}
@@ -44,7 +46,9 @@ func AddExportingCmds(rootCmd *cobra.Command, flags *Flags) {
 		Short: "Resume exporting on all partitions",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			return resumeExporting(k8Client)
 		},
 	}
@@ -56,7 +60,10 @@ func AddExportingCmds(rootCmd *cobra.Command, flags *Flags) {
 }
 
 func pauseExporting(k8Client internal.K8Client) error {
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	port, closePortForward, err := k8Client.GatewayPortForward(0, 9600)
+	if err != nil {
+		return err
+	}
 	defer closePortForward()
 	url := fmt.Sprintf("http://localhost:%d/actuator/exporting/pause", port)
 	resp, err := http.Post(url, "", nil)
@@ -68,7 +75,10 @@ func pauseExporting(k8Client internal.K8Client) error {
 }
 
 func resumeExporting(k8Client internal.K8Client) error {
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	port, closePortForward, err := k8Client.GatewayPortForward(0, 9600)
+	if err != nil {
+		return err
+	}
 	defer closePortForward()
 	url := fmt.Sprintf("http://localhost:%d/actuator/exporting/resume", port)
 	resp, err := http.Post(url, "", nil)

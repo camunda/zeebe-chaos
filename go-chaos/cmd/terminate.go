@@ -33,16 +33,24 @@ func AddTerminateCommand(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "broker",
 		Short: "Terminates a Zeebe broker",
 		Long:  `Terminates a Zeebe broker with a certain role and given partition.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			gracePeriodSec := int64(0)
 			if flags.all {
-				restartBrokers(k8Client, "terminate", &gracePeriodSec)
+				if err := restartBrokers(k8Client, "terminate", &gracePeriodSec); err != nil {
+					return err
+				}
 			} else {
-				brokerPod := restartBroker(k8Client, flags.nodeId, flags.partitionId, flags.role, &gracePeriodSec, makeClientCredentials(flags))
+				brokerPod, err := restartBroker(k8Client, flags.nodeId, flags.partitionId, flags.role, &gracePeriodSec, makeClientCredentials(flags))
+				if err != nil {
+					return err
+				}
 				internal.LogInfo("Terminated %s", brokerPod)
 			}
+			return nil
 		},
 	}
 
@@ -50,17 +58,25 @@ func AddTerminateCommand(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "gateway",
 		Short: "Terminates a Zeebe gateway",
 		Long:  `Terminates a Zeebe gateway.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			gracePeriodSec := int64(0)
 
 			if flags.all {
-				restartGateways(k8Client, "terminate", &gracePeriodSec)
+				if err := restartGateways(k8Client, "terminate", &gracePeriodSec); err != nil {
+					return err
+				}
 			} else {
-				gatewayPod := restartGateway(k8Client, &gracePeriodSec)
+				gatewayPod, err := restartGateway(k8Client, &gracePeriodSec)
+				if err != nil {
+					return err
+				}
 				internal.LogInfo("Restarted %s", gatewayPod)
 			}
+			return nil
 		},
 	}
 
@@ -68,11 +84,16 @@ func AddTerminateCommand(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "worker",
 		Short: "Terminates a Zeebe worker",
 		Long:  `Terminates a Zeebe worker.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			gracePeriodSec := int64(0)
-			restartWorker(k8Client, flags.all, "Terminated", &gracePeriodSec)
+			if err := restartWorker(k8Client, flags.all, "Terminated", &gracePeriodSec); err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 
@@ -96,94 +117,125 @@ func AddTerminateCommand(rootCmd *cobra.Command, flags *Flags) {
 // Restart a broker pod. Pod is identified either by nodeId or by partitionId and role.
 // GracePeriod (in second) can be nil, which would mean using K8 default.
 // Returns the broker which has been restarted
-func restartBroker(k8Client internal.K8Client, nodeId int, partitionId int, role string, gracePeriod *int64, credentials *internal.ClientCredentials) string {
-	port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+func restartBroker(k8Client internal.K8Client, nodeId int, partitionId int, role string, gracePeriod *int64, credentials *internal.ClientCredentials) (string, error) {
+	port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+	if err != nil {
+		return "", err
+	}
 	defer closeFn()
 
 	zbClient, err := internal.CreateZeebeClient(port, credentials)
-	ensureNoError(err)
+	if err != nil {
+		return "", err
+	}
 	defer zbClient.Close()
 
-	brokerPod := getBrokerPod(k8Client, zbClient, nodeId, partitionId, role)
+	brokerPod, err := getBrokerPod(k8Client, zbClient, nodeId, partitionId, role)
+	if err != nil {
+		return "", err
+	}
 	err = k8Client.RestartPodWithGracePeriod(brokerPod.Name, gracePeriod)
-	ensureNoError(err)
+	if err != nil {
+		return "", err
+	}
 
-	return brokerPod.Name
+	return brokerPod.Name, nil
 }
 
 // Restarts all brokers in the current namespace.
 // GracePeriod (in second) can be nil, which would mean using K8 default.
-func restartBrokers(k8Client internal.K8Client, actionName string, gracePeriod *int64) {
+func restartBrokers(k8Client internal.K8Client, actionName string, gracePeriod *int64) error {
 	brokerPodNames, err := k8Client.GetBrokerPodNames()
-	ensureNoError(err)
+	if err != nil {
+		return err
+	}
 
 	if len(brokerPodNames) <= 0 {
-		panic(errors.New(fmt.Sprintf("Expected to find a Zeebe broker in namespace %s, but none found", k8Client.GetCurrentNamespace())))
+		return errors.New(fmt.Sprintf("Expected to find a Zeebe broker in namespace %s, but none found", k8Client.GetCurrentNamespace()))
 	}
 
 	for _, brokerPodName := range brokerPodNames {
 		err = k8Client.RestartPodWithGracePeriod(brokerPodName, gracePeriod)
-		ensureNoError(err)
+		if err != nil {
+			return err
+		}
 		internal.LogInfo("%s %s", actionName, brokerPodName)
 	}
+	return nil
 }
 
 // Restart a gateway pod. The pod is the first from a list of existing pods.
 // GracePeriod (in second) can be nil, which would mean using K8 default.
 // Returns the gateway which has been restarted
-func restartGateway(k8Client internal.K8Client, gracePeriod *int64) string {
+func restartGateway(k8Client internal.K8Client, gracePeriod *int64) (string, error) {
 	gatewayPodNames, err := k8Client.GetGatewayPodNames()
-	ensureNoError(err)
+	if err != nil {
+		return "", err
+	}
 
 	if len(gatewayPodNames) <= 0 {
-		panic(errors.New(fmt.Sprintf("Expected to find Zeebe gateway in namespace %s, but none found.", k8Client.GetCurrentNamespace())))
+		return "", errors.New(fmt.Sprintf("Expected to find Zeebe gateway in namespace %s, but none found.", k8Client.GetCurrentNamespace()))
 	}
 
 	gatewayPod := gatewayPodNames[0]
 	err = k8Client.RestartPodWithGracePeriod(gatewayPod, gracePeriod)
-	ensureNoError(err)
-	return gatewayPod
+	if err != nil {
+		return "", err
+	}
+	return gatewayPod, nil
 }
 
 // Restarts all gateways in the current namespace.
 // GracePeriod (in second) can be nil, which would mean using K8 default.
-func restartGateways(k8Client internal.K8Client, actionName string, gracePeriod *int64) {
+func restartGateways(k8Client internal.K8Client, actionName string, gracePeriod *int64) error {
 	gatewayPodNames, err := k8Client.GetGatewayPodNames()
-	ensureNoError(err)
+	if err != nil {
+		return err
+	}
 
 	if len(gatewayPodNames) <= 0 {
-		panic(errors.New(fmt.Sprintf("Expected to find a Zeebe gateways in namespace %s, but none found", k8Client.GetCurrentNamespace())))
+		return errors.New(fmt.Sprintf("Expected to find a Zeebe gateways in namespace %s, but none found", k8Client.GetCurrentNamespace()))
 	}
 
 	for _, gatewayPodName := range gatewayPodNames {
 		err = k8Client.RestartPodWithGracePeriod(gatewayPodName, gracePeriod)
-		ensureNoError(err)
+		if err != nil {
+			return err
+		}
 		internal.LogInfo("%s %s", actionName, gatewayPodName)
 	}
+	return nil
 }
 
 // Restart a worker pod. The pod is the first from a list of existing pods, if all is not specified.
 // GracePeriod (in second) can be nil, which would mean using K8 default.
 // The actionName specifies whether it was restarted or terminated to log the right thing.
-func restartWorker(k8Client internal.K8Client, all bool, actionName string, gracePeriod *int64) {
+func restartWorker(k8Client internal.K8Client, all bool, actionName string, gracePeriod *int64) error {
 	workerPods, err := k8Client.GetWorkerPods()
-	ensureNoError(err)
+	if err != nil {
+		return err
+	}
 
 	if workerPods == nil || len(workerPods.Items) <= 0 {
-		panic(errors.New(fmt.Sprintf("Expected to find workers in namespace %s, but none found.", k8Client.GetCurrentNamespace())))
+		return errors.New(fmt.Sprintf("Expected to find workers in namespace %s, but none found.", k8Client.GetCurrentNamespace()))
 	}
 
 	if all {
 		for _, worker := range workerPods.Items {
 			err = k8Client.RestartPodWithGracePeriod(worker.Name, gracePeriod)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			internal.LogInfo("%s %s", actionName, worker.Name)
 		}
 	} else {
 		workerPod := workerPods.Items[0]
 		err = k8Client.RestartPodWithGracePeriod(workerPod.Name, gracePeriod)
-		ensureNoError(err)
+		if err != nil {
+			return err
+		}
 
 		internal.LogInfo("%s %s", actionName, workerPod.Name)
 	}
+	return nil
 }

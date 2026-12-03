@@ -114,6 +114,7 @@ func NewCmd() *cobra.Command {
 		Long: `A chaos experimenting toolkit for Zeebe.
     Perfect to inject some chaos into your brokers and gateways.`,
 		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			cmd.SilenceUsage = true
 			internal.Verbosity = Verbose
 			internal.LogVerbose("Flags: %v", flags)
 			internal.JsonLogging = JsonLogging

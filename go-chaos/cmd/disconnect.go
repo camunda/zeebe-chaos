@@ -19,12 +19,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func ensureNoError(err error) {
-	if err != nil {
-		panic(err)
-	}
-}
-
 func AddDisconnectCommand(rootCmd *cobra.Command, flags *Flags) {
 	disconnect := &cobra.Command{
 		Use:   "disconnect",
@@ -36,7 +30,7 @@ func AddDisconnectCommand(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "brokers",
 		Short: "Disconnect Zeebe Brokers",
 		Long:  `Disconnect Zeebe Brokers with a given partition and role.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			err := backend.DisconnectBroker(flags.namespace, backend.DisconnectBrokerCfg{
 				Broker1Cfg: backend.Broker{
 					NodeId:      flags.broker1NodeId,
@@ -52,7 +46,10 @@ func AddDisconnectCommand(rootCmd *cobra.Command, flags *Flags) {
 			},
 				makeClientCredentials(flags),
 			)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 
@@ -60,7 +57,7 @@ func AddDisconnectCommand(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "gateway",
 		Short: "Disconnect Zeebe Gateway",
 		Long:  `Disconnect Zeebe Gateway from Broker with a given partition and role.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			err := backend.DisconnectGateway(flags.namespace, backend.DisconnectGatewayCfg{
 				OneDirection:    flags.oneDirection,
 				DisconnectToAll: flags.disconnectToAll,
@@ -70,7 +67,10 @@ func AddDisconnectCommand(rootCmd *cobra.Command, flags *Flags) {
 					NodeId:      flags.nodeId,
 				},
 			}, makeClientCredentials(flags))
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 

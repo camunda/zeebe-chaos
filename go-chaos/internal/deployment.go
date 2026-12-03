@@ -128,14 +128,11 @@ func (c K8Client) CreateWorkerDeployment(dockerImageTag string, pollingDelayMs i
 	return err
 }
 
-func (c K8Client) resolveGatewayServiceName() (_ string, err error) {
-	defer func() {
-		if recovered := recover(); recovered != nil {
-			err = fmt.Errorf("failed to resolve gateway service target: %v", recovered)
-		}
-	}()
-
-	_, serviceName, _, _ := c.mustResolveGatewayServiceTarget(26500)
+func (c K8Client) resolveGatewayServiceName() (string, error) {
+	_, serviceName, _, _, err := c.resolveGatewayServiceTarget(26500)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve gateway service target: %w", err)
+	}
 	return serviceName, nil
 }
 

@@ -33,8 +33,9 @@ func AddVersionCmd(rootCmd *cobra.Command) {
 		Use:   "version",
 		Short: "Print the version of zbchaos",
 		Args:  cobra.NoArgs,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			internal.LogInfo("%s", VersionString())
+			return nil
 		},
 	}
 

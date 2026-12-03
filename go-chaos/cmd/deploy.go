@@ -33,21 +33,31 @@ func AddDeployCmd(rootCmd *cobra.Command, flags *Flags) {
 		Long: `Deploy a process model to Zeebe. 
 Can be used to deploy a specific process model or multiple version of a default BPMN and DMN model.
 Defaults to the later, which is useful for experimenting with deployment distribution.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
-			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+			port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
 
 			zbClient, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			defer zbClient.Close()
 
 			processDefinitionKey, err := internal.DeployModel(zbClient, flags.processModelPath)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			internal.LogInfo("Deployed given process model %s, under key %d!", flags.processModelPath, processDefinitionKey)
+			return nil
 		},
 	}
 
@@ -56,20 +66,30 @@ Defaults to the later, which is useful for experimenting with deployment distrib
 		Short: "Deploy multiple versions to Zeebe",
 		Long: `Deploy multiple versions of process and dmn models to Zeebe.
 Useful for experimenting with deployment distribution.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
-			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+			port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
 
 			zbClient, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			defer zbClient.Close()
 
 			err = internal.DeployDifferentVersions(zbClient, int32(flags.versionCount))
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			internal.LogInfo("Deployed different process models of different types and versions to zeebe!")
+			return nil
 		},
 	}
 
@@ -78,15 +98,20 @@ Useful for experimenting with deployment distribution.`,
 		Short: "Deploy a worker deployment to the Zeebe cluster",
 		Long: `Deploy a worker deployment to the Zeebe cluster. 
 The workers can be used as part of some chaos experiments to complete process instances etc.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			credentials := makeClientCredentials(flags)
 			err = k8Client.CreateWorkerDeployment(DockerImageTag, flags.pollingDelayMs, credentials)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			internal.LogInfo("Worker successfully deployed to the current namespace: %s", k8Client.GetCurrentNamespace())
+			return nil
 		},
 	}
 
@@ -95,19 +120,26 @@ The workers can be used as part of some chaos experiments to complete process in
 		Short: "Deploy all chaos BPMN models to the Zeebe cluster",
 		Long: `Deploy all chaos BPMN models to the to the Zeebe cluster. 
 The process models allow to execute chaos experiments.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			credentials := makeClientCredentials(flags)
 			zbClient, closeFn, err := backend.ConnectToZeebeCluster(k8Client, credentials)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
 
 			err = internal.DeployChaosModels(zbClient)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			internal.LogInfo("Deployed successfully process models to run chaos experiments")
+			return nil
 		},
 	}
 

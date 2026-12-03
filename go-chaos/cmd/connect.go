@@ -30,9 +30,12 @@ func AddConnectCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "brokers",
 		Short: "Connect Zeebe Brokers",
 		Long:  `Connect all Zeebe Brokers again, after they have been disconnected.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			err := backend.ConnectBrokers(flags.namespace)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 
@@ -40,9 +43,12 @@ func AddConnectCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "gateway",
 		Short: "Connect Zeebe Gateway",
 		Long:  `Connect all Zeebe Gateway again, after it has been disconnected.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			err := backend.ConnectGateway(flags.namespace)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 

@@ -260,57 +260,59 @@ func (c K8Client) RestartPod(podName string) error {
 	return c.Clientset.CoreV1().Pods(c.GetCurrentNamespace()).Delete(context.TODO(), podName, metav1.DeleteOptions{})
 }
 
-// MustGatewayPortForward creates a port forwarding to a zeebe gateway service with the given port.
-// Panics when port forwarding fails.
+// GatewayPortForward creates a port forwarding to a zeebe gateway service with the given port.
 // localPort can be 0 to let the OS choose a random, free port.
 // Returns the exposed local port and a function to close the port forwarding.
 //
 // https://github.com/gruntwork-io/terratest/blob/master/modules/k8s/tunnel.go#L187-L196
 // https://github.com/kubernetes/client-go/issues/51#issuecomment-436200428
-func (c K8Client) MustGatewayPortForward(localPort int, remotePort int) (int, func()) {
-	podName, svcName, svcSelector, targetContainerPort := c.mustResolveGatewayServiceTarget(remotePort)
+func (c K8Client) GatewayPortForward(localPort int, remotePort int) (int, func(), error) {
+	podName, svcName, svcSelector, targetContainerPort, err := c.resolveGatewayServiceTarget(remotePort)
+	if err != nil {
+		return 0, nil, err
+	}
 	portForwardCreateURL := c.createPortForwardUrlForPod(podName)
 	portForwarder, err := c.createPortForwarder(localPort, targetContainerPort, portForwardCreateURL)
 	if err != nil {
-		panic(err)
+		return 0, nil, err
 	}
 	errChan := make(chan error)
 	go func() { errChan <- portForwarder.ForwardPorts() }()
 	select {
 	case err = <-errChan:
 		LogVerbose("\nError starting port forwarding tunnel: %s", err)
-		panic(err)
+		return 0, nil, err
 	case <-portForwarder.Ready:
 		ports, err := portForwarder.GetPorts()
 		if err != nil {
-			panic(err)
+			return 0, nil, err
 		}
 		exposedLocalPort := ports[0].Local
 		LogVerbose("Successfully created port forwarding tunnel from %d (local) to %d (container) (service %d) via pod %s (service %s selector %s)", exposedLocalPort, targetContainerPort, remotePort, podName, svcName, svcSelector)
-		return int(exposedLocalPort), func() { portForwarder.Close() }
+		return int(exposedLocalPort), func() { portForwarder.Close() }, nil
 	}
 }
 
-// mustResolveGatewayServiceTarget resolves and validates the gateway service, returning chosen pod name,
-// service name, selector string, and target container port. It panics on any failure, mirroring Must* semantics.
-func (c K8Client) mustResolveGatewayServiceTarget(remotePort int) (podName, serviceName, selector string, targetContainerPort int) {
+// resolveGatewayServiceTarget resolves and validates the gateway service, returning chosen pod name,
+// service name, selector string, and target container port.
+func (c K8Client) resolveGatewayServiceTarget(remotePort int) (podName, serviceName, selector string, targetContainerPort int, err error) {
 	if remotePort <= 0 {
-		panic(fmt.Errorf("invalid remote port: %d", remotePort))
+		return "", "", "", 0, fmt.Errorf("invalid remote port: %d", remotePort)
 	}
 	services, err := c.GetGatewayServices()
 	if err != nil {
-		panic(fmt.Errorf("failed to list gateway services in namespace %s: %w", c.GetCurrentNamespace(), err))
+		return "", "", "", 0, fmt.Errorf("failed to list gateway services in namespace %s: %w", c.GetCurrentNamespace(), err)
 	}
 	if services == nil || len(services.Items) == 0 {
-		panic(fmt.Errorf("no gateway services found in namespace %s", c.GetCurrentNamespace()))
+		return "", "", "", 0, fmt.Errorf("no gateway services found in namespace %s", c.GetCurrentNamespace())
 	}
 	if len(services.Items) > 1 {
-		panic(fmt.Errorf("more than one (%d) gateway service found in namespace %s; expected exactly one", len(services.Items), c.GetCurrentNamespace()))
+		return "", "", "", 0, fmt.Errorf("more than one (%d) gateway service found in namespace %s; expected exactly one", len(services.Items), c.GetCurrentNamespace())
 	}
 	svc := services.Items[0]
 	pods, selector, err := c.listRunningPodsForService(svc)
 	if err != nil {
-		panic(err)
+		return "", "", "", 0, err
 	}
 	targetContainerPort = remotePort
 	for _, sp := range svc.Spec.Ports {
@@ -324,7 +326,7 @@ func (c K8Client) mustResolveGatewayServiceTarget(remotePort int) (podName, serv
 		}
 	}
 	chosen := pods[rand.Intn(len(pods))]
-	return chosen.Name, svc.Name, selector, targetContainerPort
+	return chosen.Name, svc.Name, selector, targetContainerPort, nil
 }
 
 // resolveNamedPortFromAnyPod resolves a named target port from any pod selected by the service. If it cannot be

@@ -82,12 +82,19 @@ func AddClusterCommands(rootCmd *cobra.Command, flags *Flags) {
 
 func scaleCluster(flags *Flags) error {
 	k8Client, err := createK8ClientWithFlags(flags)
-	ensureNoError(err)
+	if err != nil {
+		return err
+	}
 
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	port, closePortForward, err := k8Client.GatewayPortForward(0, 9600)
+	if err != nil {
+		return err
+	}
 	defer closePortForward()
 	currentTopology, err := QueryTopology(port)
-	ensureNoError(err)
+	if err != nil {
+		return err
+	}
 	if currentTopology.PendingChange != nil {
 		return fmt.Errorf("cluster is already scaling")
 	}
@@ -109,38 +116,50 @@ func scaleCluster(flags *Flags) error {
 		internal.LogInfo("cluster is already at size %d", flags.brokers)
 		return nil
 	}
-	ensureNoError(err)
+	if err != nil {
+		return err
+	}
 
 	return nil
 }
 
 func scalePartitions(k8Client internal.K8Client, port int, partitionCount int32, replicationFactor int32) (*ChangeResponse, error) {
-	changeResponse, err := sendScaleRequest(port, nil, partitionCount, false, replicationFactor)
-	ensureNoError(err)
-	return changeResponse, nil
+	return sendScaleRequest(port, nil, partitionCount, false, replicationFactor)
 }
 
 func scaleUpBrokers(k8Client internal.K8Client, port int, brokers int, partitionCount int32, replicationFactor int32) (*ChangeResponse, error) {
 	changeResponse, err := requestBrokerScaling(port, brokers, partitionCount, replicationFactor)
-	ensureNoError(err)
+	if err != nil {
+		return nil, err
+	}
 	_, err = k8Client.ScaleZeebeCluster(brokers)
-	ensureNoError(err)
+	if err != nil {
+		return nil, err
+	}
 	timeout := time.Minute * 5
 	err = waitForChange(port, changeResponse.ChangeId, timeout)
+	if err != nil {
+		return nil, err
+	}
 	return changeResponse, nil
 }
 
 func scaleDownBrokers(k8Client internal.K8Client, port int, brokers int, replicationFactor int32) (*ChangeResponse, error) {
 	changeResponse, err := requestBrokerScaling(port, brokers, 0, replicationFactor)
-	ensureNoError(err)
+	if err != nil {
+		return nil, err
+	}
 
 	// Wait for brokers to leave before scaling down
 	timeout := time.Minute * 25
 	err = waitForChange(port, changeResponse.ChangeId, timeout)
-	ensureNoError(err)
+	if err != nil {
+		return nil, err
+	}
 	_, err = k8Client.ScaleZeebeCluster(brokers)
-
-	ensureNoError(err)
+	if err != nil {
+		return nil, err
+	}
 	return changeResponse, nil
 }
 
@@ -271,10 +290,13 @@ func sendScaleRequestLegacy(port int, brokerIds []int32, force bool, replication
 func printCurrentTopology(flags *Flags) error {
 	k8Client, err := createK8ClientWithFlags(flags)
 	if err != nil {
-		panic(err)
+		return err
 	}
 
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	port, closePortForward, err := k8Client.GatewayPortForward(0, 9600)
+	if err != nil {
+		return err
+	}
 	defer closePortForward()
 
 	topology, err := QueryTopology(port)
@@ -292,10 +314,13 @@ func printCurrentTopology(flags *Flags) error {
 func portForwardAndWaitForChange(flags *Flags) error {
 	k8Client, err := createK8ClientWithFlags(flags)
 	if err != nil {
-		panic(err)
+		return err
 	}
 
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	port, closePortForward, err := k8Client.GatewayPortForward(0, 9600)
+	if err != nil {
+		return err
+	}
 	defer closePortForward()
 
 	// Allow enough time for large Raft snapshot transfers during data-loss recovery.
@@ -396,9 +421,14 @@ func nextFailoverStep(topology *CurrentTopology, flags *Flags) failoverStep {
 
 func forceFailover(flags *Flags) error {
 	k8Client, err := createK8ClientWithFlags(flags)
-	ensureNoError(err)
+	if err != nil {
+		return err
+	}
 
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	port, closePortForward, err := k8Client.GatewayPortForward(0, 9600)
+	if err != nil {
+		return err
+	}
 	defer closePortForward()
 
 	timeout := time.Minute * 5
@@ -421,15 +451,21 @@ func forceFailover(flags *Flags) error {
 				internal.LogInfo("Cluster is already changing, waiting for change %d to complete", topology.PendingChange.Id)
 				// The pending change shares the overall budget instead of getting a fresh timeout.
 				err = waitForChange(port, topology.PendingChange.Id, time.Until(deadline))
-				ensureNoError(err)
+				if err != nil {
+					return err
+				}
 				continue
 			case failoverStepForceRemove:
 				brokersToRemove := getBrokersInOtherRegions(topology, flags.regions, flags.regionId)
 				changeResponse, err := sendScaleRequest(port, brokersToRemove, 0, true, -1)
-				ensureNoError(err)
+				if err != nil {
+					return err
+				}
 
 				err = waitForChange(port, changeResponse.ChangeId, timeout)
-				ensureNoError(err)
+				if err != nil {
+					return err
+				}
 				return nil
 			case failoverStepWaitForBrokers:
 				internal.LogInfo("Waiting for %d brokers in topology, found %d", flags.brokers, len(topology.Brokers))
