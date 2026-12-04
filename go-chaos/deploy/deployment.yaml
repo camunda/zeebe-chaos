@@ -26,11 +26,13 @@ spec:
               cpu: 2
               memory: 500Mi
           volumeMounts:
+            # TODO: remove in favor of the kubeconfig-teleport secrets
             - mountPath: /.kube
               name: kubeconfig
+            # TODO: mount on /.kube folder to replace the static credentials
+            - mountPath: /.kube-teleport
+              name: kubeconfig-teleport
           env:
-            - name: KUBECONFIG
-              value: /.kube/config
             # We use here different names for the environment variables on purpose.
             # If we use the normal ZEEBE_ environment variables we would run
             # into conflicts when using multiple zeebe clients, the env vars will always overwrite
@@ -51,10 +53,13 @@ spec:
                   key: contactPoint
             - name: CHAOS_AUTOMATION_CLUSTER_AUDIENCE
               value: "zeebe.camunda.io"
+            - name: KUBECONFIG
+              value: /.kube-teleport/kubeconfig.yaml
           envFrom:
             - secretRef:
                 name: zeebe-backup-store-s3
       volumes:
+        # TODO: remove once not mounted anymore
         - name: kubeconfig
           secret:
             defaultMode: 420
@@ -62,3 +67,10 @@ spec:
               - key: kubeconfig
                 path: config
             secretName: zbchaos-worker-kubeconfig
+
+        # Mount the Teleport-generated Kubernetes secrets to connect to the
+        # target Kubernetes cluster to do chaos on.
+        - name: kubeconfig-teleport
+          secret:
+            secretName: tbot-kubernetes-credentials
+            defaultMode: 420
