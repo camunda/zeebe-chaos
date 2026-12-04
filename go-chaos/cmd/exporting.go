@@ -15,9 +15,6 @@
 package cmd
 
 import (
-	"fmt"
-	"net/http"
-
 	"github.com/camunda/zeebe-chaos/go-chaos/internal"
 	"github.com/spf13/cobra"
 )
@@ -56,10 +53,9 @@ func AddExportingCmds(rootCmd *cobra.Command, flags *Flags) {
 }
 
 func pauseExporting(k8Client internal.K8Client) error {
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	actuator, closePortForward := k8Client.MustActuatorPortForward()
 	defer closePortForward()
-	url := fmt.Sprintf("http://localhost:%d/actuator/exporting/pause", port)
-	resp, err := http.Post(url, "", nil)
+	resp, err := actuator.Do("POST", "/exporting/pause", "", nil)
 	if err != nil {
 		return err
 	}
@@ -68,10 +64,9 @@ func pauseExporting(k8Client internal.K8Client) error {
 }
 
 func resumeExporting(k8Client internal.K8Client) error {
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	actuator, closePortForward := k8Client.MustActuatorPortForward()
 	defer closePortForward()
-	url := fmt.Sprintf("http://localhost:%d/actuator/exporting/resume", port)
-	resp, err := http.Post(url, "", nil)
+	resp, err := actuator.Do("POST", "/exporting/resume", "", nil)
 	if err != nil {
 		return err
 	}

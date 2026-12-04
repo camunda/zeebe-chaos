@@ -32,14 +32,15 @@ func AddPublishCmd(rootCmd *cobra.Command, flags *Flags) {
 			panicOnError(err)
 
 			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
-			managementPort, closeFn := k8Client.MustGatewayPortForward(0, 9600)
 			defer closeFn()
+			actuator, closeActuatorFn := k8Client.MustActuatorPortForward()
+			defer closeActuatorFn()
 
 			zbClient, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
 			panicOnError(err)
 			defer zbClient.Close()
 
-			topology, err := QueryTopology(managementPort)
+			topology, err := QueryTopology(actuator)
 			panicOnError(err)
 
 			// Determine partition count for message correlation
