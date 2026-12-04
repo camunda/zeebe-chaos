@@ -47,3 +47,14 @@ func Test_ShouldRunCommand(t *testing.T) {
 	assert.Contains(t, outStr, "Running command with args: [version] ")
 	assert.Contains(t, outStr, "zbchaos development (commit: HEAD)")
 }
+
+func Test_ShouldReturnErrorInsteadOfPanicWhenKubernetesIsNotReachable(t *testing.T) {
+	// given
+	t.Setenv("KUBECONFIG", t.TempDir()+"/missing")
+
+	// when
+	err := runZbChaosCommand([]string{"topology"}, context.TODO())
+
+	// then
+	require.Error(t, err)
+}

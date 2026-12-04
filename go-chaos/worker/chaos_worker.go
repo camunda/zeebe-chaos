@@ -219,7 +219,11 @@ func getTargetClusterVersion(namespace string) string {
 		return ""
 	}
 
-	port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+	port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+	if err != nil {
+		internal.LogInfo("Failed to read target cluster version from topology of '%s', will only read experiments without version bounds. Error: '%s'", namespace, err)
+		return ""
+	}
 	defer closeFn()
 
 	zbClient, err := internal.CreateZeebeClient(port, nil)

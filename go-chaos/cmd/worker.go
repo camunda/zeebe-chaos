@@ -41,12 +41,12 @@ func AddWorkerCmd(rootCmd *cobra.Command) {
 		Use:   "worker",
 		Short: "Starts a worker for zbchaos jobs",
 		Long:  "Starts a worker for zbchaos jobs that executes zbchaos commands",
-		Run:   start_worker,
+		RunE:  start_worker,
 	}
 	rootCmd.AddCommand(workerCommand)
 }
 
-func start_worker(cmd *cobra.Command, args []string) {
+func start_worker(cmd *cobra.Command, args []string) error {
 	// The credentials are set via env var's.
 	// We use here different names for the environment variables on purpose.
 	// If we use the normal ZEEBE_ environment variables we would run
@@ -59,7 +59,7 @@ func start_worker(cmd *cobra.Command, args []string) {
 		ClientSecret:           os.Getenv(ENV_CLIENT_SECRET),
 	})
 	if err != nil {
-		panic(err)
+		return err
 	}
 
 	client, err := zbc.NewClient(&zbc.ClientConfig{
@@ -70,12 +70,13 @@ func start_worker(cmd *cobra.Command, args []string) {
 	})
 
 	if err != nil {
-		panic(err)
+		return err
 	}
 
 	internal.LogVerbose("Connect to: %s.", os.Getenv(ENV_ADDRESS))
 
 	OpenWorkers(client)
+	return nil
 }
 
 func OpenWorkers(client zbc.Client) {

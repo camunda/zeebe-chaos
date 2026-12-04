@@ -383,7 +383,7 @@ func Test_ShouldReturnErrorWhenAtleastOneBrokerIsNotRunning(t *testing.T) {
 	require.Error(t, err)
 }
 
-func Test_MustGatewayPortForward_ServiceSelection(self *testing.T) {
+func Test_GatewayPortForward_ServiceSelection(self *testing.T) {
 	t := self // alias to follow existing style if needed
 	k8Client := CreateFakeClient()
 
@@ -402,7 +402,8 @@ func Test_MustGatewayPortForward_ServiceSelection(self *testing.T) {
 	k8Client.CreateServiceWithSelector(t, "test-gateway-service", gatewaySelector.MatchLabels, servicePorts)
 
 	// exercise resolution (no actual port forward due to fake client config)
-	podName, svcName, selector, targetPort := k8Client.mustResolveGatewayServiceTarget(26500)
+	podName, svcName, selector, targetPort, err := k8Client.resolveGatewayServiceTarget(26500)
+	require.NoError(t, err)
 
 	assert.Equal(t, "gateway-0", podName, "expected gateway pod to be selected")
 	assert.Equal(t, "test-gateway-service", svcName)
@@ -410,16 +411,16 @@ func Test_MustGatewayPortForward_ServiceSelection(self *testing.T) {
 	assert.Equal(t, 26500, targetPort)
 }
 
-func Test_MustGatewayPortForward_ServiceSelection_NoServicePanics(t *testing.T) {
+func Test_GatewayPortForward_ServiceSelection_NoServiceReturnsError(t *testing.T) {
 	k8Client := CreateFakeClient()
 	// create a gateway pod but deliberately no service so selection should fail
 	gatewaySelector, err := metav1.ParseToLabelSelector(getSelfManagedGatewayLabels())
 	require.NoError(t, err)
 	k8Client.CreatePodWithLabelsAndName(t, gatewaySelector, "gateway-0")
 
-	require.Panics(t, func() {
-		k8Client.mustResolveGatewayServiceTarget(26500)
-	}, "expected panic when no gateway service exists")
+	_, _, _, _, err = k8Client.resolveGatewayServiceTarget(26500)
+
+	require.Error(t, err, "expected error when no gateway service exists")
 }
 
 func Test_StartDebugContainerWithoutTargetContainer(t *testing.T) {

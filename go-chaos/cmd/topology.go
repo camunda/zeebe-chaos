@@ -32,47 +32,60 @@ func AddTopologyCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "topology",
 		Short: "Print the Zeebe topology deployed in the current namespace",
 		Long:  `Shows the current Zeebe topology, in the current kubernetes namespace.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
 			if err != nil {
-				panic(err)
+				return err
 			}
 
-			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+			port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
 
 			client, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			response, err := client.NewTopologyCommand().Send(context.TODO())
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			builder := strings.Builder{}
-			writeTopologyToOutput(&builder, response)
+			if err := writeTopologyToOutput(&builder, response); err != nil {
+				return err
+			}
 			internal.LogInfo("%s", builder.String())
+			return nil
 		},
 	}
 	rootCmd.AddCommand(topologyCmd)
 }
 
-func writeTopologyToOutput(output io.Writer, response *pb.TopologyResponse) {
+func writeTopologyToOutput(output io.Writer, response *pb.TopologyResponse) error {
 	writer := tabwriter.NewWriter(output, 10, 0, 2, ' ', tabwriter.Debug)
-	addLineToWriter(writer, writeHeader(response.PartitionsCount))
-	writeTopology(response, writer)
-	writer.Flush()
+	if err := addLineToWriter(writer, writeHeader(response.PartitionsCount)); err != nil {
+		return err
+	}
+	if err := writeTopology(response, writer); err != nil {
+		return err
+	}
+	return writer.Flush()
 }
 
-func writeTopology(response *pb.TopologyResponse, writer *tabwriter.Writer) {
+func writeTopology(response *pb.TopologyResponse, writer *tabwriter.Writer) error {
 	sort.Slice(response.Brokers, func(i, j int) bool {
 		return response.Brokers[i].NodeId < response.Brokers[j].NodeId
 	})
 	for _, broker := range response.Brokers {
-		addLineToWriter(writer, createBrokerTopologyString(response.PartitionsCount, broker))
+		if err := addLineToWriter(writer, createBrokerTopologyString(response.PartitionsCount, broker)); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 func createBrokerTopologyString(partitionsCount int32, broker *pb.BrokerInfo) string {
@@ -97,9 +110,10 @@ func writeHeader(partitionsCount int32) string {
 	return line
 }
 
-func addLineToWriter(writer *tabwriter.Writer, line string) {
+func addLineToWriter(writer *tabwriter.Writer, line string) error {
 	_, err := fmt.Fprintln(writer, line)
 	if err != nil {
-		panic(err.Error())
+		return err
 	}
+	return nil
 }

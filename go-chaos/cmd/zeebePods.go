@@ -24,20 +24,21 @@ func AddBrokersCommand(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "brokers",
 		Short: "Print the name of the Zeebe broker pods",
 		Long:  `Show all names of deployed Zeebe brokers, in the current kubernetes namespace.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			pods, err := k8Client.GetBrokerPodNames()
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			for _, item := range pods {
 				internal.LogInfo("%s", item)
 			}
+			return nil
 		},
 	}
 

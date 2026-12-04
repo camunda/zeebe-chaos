@@ -32,14 +32,19 @@ func AddVerifyCommands(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "readiness",
 		Short: "Verify readiness of a Zeebe nodes",
 		Long:  `Verifies the readiness of Zeebe nodes.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			err = k8Client.AwaitReadiness()
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			internal.LogInfo("All Zeebe nodes are running.")
+			return nil
 		},
 	}
 
@@ -48,15 +53,22 @@ func AddVerifyCommands(rootCmd *cobra.Command, flags *Flags) {
 		Short: "Verify the instance creation",
 		Long: `Verifies that an instance from a specific process model can be created on a specific partition.
 Process instances are created until the required partition is reached.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
-			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+			port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
 
 			zbClient, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			defer zbClient.Close()
 
 			processInstanceCreator, err := internal.CreateProcessInstanceCreator(zbClient, internal.ProcessInstanceCreationOptions{
@@ -65,15 +77,20 @@ Process instances are created until the required partition is reached.`,
 				AwaitResult:   flags.awaitResult,
 				Variables:     flags.variables,
 			})
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			if flags.awaitResult {
 				internal.LogVerbose("We await the result of the process instance creation, thus we skip the partition id check.")
 				flags.partitionId = 0
 			}
 			err = internal.CreateProcessInstanceOnPartition(processInstanceCreator, int32(flags.partitionId), time.Duration(flags.timeoutInSec)*time.Second)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			internal.LogInfo("The steady-state was successfully verified!")
+			return nil
 		},
 	}
 
@@ -81,15 +98,22 @@ Process instances are created until the required partition is reached.`,
 		Use:   "instance-count",
 		Short: "Verify the instance creation count",
 		Long:  `Verifies that a specific count of process instances from a specific process model can be created.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
-			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+			port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
 
 			zbClient, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			defer zbClient.Close()
 
 			processInstanceCreator, err := internal.CreateProcessInstanceCreator(zbClient, internal.ProcessInstanceCreationOptions{
@@ -98,11 +122,16 @@ Process instances are created until the required partition is reached.`,
 				AwaitResult:   false,
 				Variables:     flags.variables,
 			})
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			err = internal.SendCountOfCommands(internal.ZCCommandSender(processInstanceCreator), int32(flags.instanceCount), time.Duration(flags.timeoutInSec)*time.Second)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			internal.LogInfo("Created %d process instances successfully.", flags.instanceCount)
+			return nil
 		},
 	}
 
@@ -110,25 +139,37 @@ Process instances are created until the required partition is reached.`,
 		Use:   "job-completion",
 		Short: "Verify that X jobs can be completed",
 		Long:  `Verifies that an specific count of jobs can be completed for a specific job type.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
-			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+			port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
 
 			zbClient, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			defer zbClient.Close()
 
 			jobCompleter, err := internal.CreateJobCompleter(zbClient, internal.JobCompleteOptions{
 				JobType: flags.jobType,
 			})
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			err = internal.SendCountOfCommands(jobCompleter, int32(flags.jobCount), time.Duration(flags.timeoutInSec)*time.Second)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			internal.LogInfo("Completed %d jobs successfully.", flags.jobCount)
+			return nil
 		},
 	}
 

@@ -20,6 +20,7 @@ import (
 
 	"github.com/camunda/zeebe/clients/go/v8/pkg/pb"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func Test_CreateBrokerTopologyString(t *testing.T) {
@@ -58,7 +59,7 @@ func Test_CreateTopologyString(t *testing.T) {
 `
 
 	// when
-	writeTopologyToOutput(&buf, &topologyStub)
+	require.NoError(t, writeTopologyToOutput(&buf, &topologyStub))
 
 	// then
 	assert.Equal(t, expectedTopologyString, buf.String())

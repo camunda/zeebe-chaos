@@ -30,15 +30,23 @@ func AddRestartCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "broker",
 		Short: "Restarts a Zeebe broker",
 		Long:  `Restarts a Zeebe broker with a certain role and given partition.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			if flags.all {
-				restartBrokers(k8Client, "restart", nil)
+				if err := restartBrokers(k8Client, "restart", nil); err != nil {
+					return err
+				}
 			} else {
-				brokerPod := restartBroker(k8Client, flags.nodeId, flags.partitionId, flags.role, nil, makeClientCredentials(flags))
+				brokerPod, err := restartBroker(k8Client, flags.nodeId, flags.partitionId, flags.role, nil, makeClientCredentials(flags))
+				if err != nil {
+					return err
+				}
 				internal.LogInfo("Restarted %s", brokerPod)
 			}
+			return nil
 		},
 	}
 
@@ -46,16 +54,24 @@ func AddRestartCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "gateway",
 		Short: "Restarts a Zeebe gateway",
 		Long:  `Restarts a Zeebe gateway.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
 			if flags.all {
-				restartGateways(k8Client, "restart", nil)
+				if err := restartGateways(k8Client, "restart", nil); err != nil {
+					return err
+				}
 			} else {
-				gatewayPod := restartGateway(k8Client, nil)
+				gatewayPod, err := restartGateway(k8Client, nil)
+				if err != nil {
+					return err
+				}
 				internal.LogInfo("Restarted %s", gatewayPod)
 			}
+			return nil
 		},
 	}
 
@@ -63,10 +79,15 @@ func AddRestartCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "worker",
 		Short: "Restart a Zeebe worker",
 		Long:  `Restart a Zeebe worker.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
-			restartWorker(k8Client, flags.all, "Restarted", nil)
+			if err != nil {
+				return err
+			}
+			if err := restartWorker(k8Client, flags.all, "Restarted", nil); err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 

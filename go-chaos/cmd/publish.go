@@ -27,20 +27,33 @@ func AddPublishCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "publish",
 		Short: "Publish a message",
 		Long:  `Publish a message to a certain partition.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
-			panicOnError(err)
+			if err != nil {
+				return err
+			}
 
-			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
-			managementPort, closeFn := k8Client.MustGatewayPortForward(0, 9600)
+			port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
+			managementPort, closeManagementFn, err := k8Client.GatewayPortForward(0, 9600)
+			if err != nil {
+				return err
+			}
+			defer closeManagementFn()
 
 			zbClient, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
-			panicOnError(err)
+			if err != nil {
+				return err
+			}
 			defer zbClient.Close()
 
 			topology, err := QueryTopology(managementPort)
-			panicOnError(err)
+			if err != nil {
+				return err
+			}
 
 			// Determine partition count for message correlation
 			var partitionCount int
@@ -51,24 +64,24 @@ func AddPublishCmd(rootCmd *cobra.Command, flags *Flags) {
 			}
 
 			correlationKey, err := internal.FindCorrelationKeyForPartition(flags.partitionId, partitionCount)
-			panicOnError(err)
+			if err != nil {
+				return err
+			}
 
 			internal.LogVerbose("Send message '%s', with correaltion key '%s' (ASCII: %d) ", flags.msgName, correlationKey, int(correlationKey[0]))
 
 			messageResponse, err := zbClient.NewPublishMessageCommand().MessageName(flags.msgName).CorrelationKey(correlationKey).TimeToLive(time.Hour * 1).Send(context.TODO())
+			if err != nil {
+				return err
+			}
 			partitionIdFromKey := internal.ExtractPartitionIdFromKey(messageResponse.Key)
 
 			internal.LogInfo("Message was sent and returned key %d, which corresponds to partition: %d", messageResponse.Key, partitionIdFromKey)
+			return nil
 		},
 	}
 
 	rootCmd.AddCommand(publishCmd)
 	publishCmd.Flags().IntVar(&flags.partitionId, "partitionId", 1, "Specify the id of the partition")
 	publishCmd.Flags().StringVar(&flags.msgName, "msgName", "msg", "Specify the name of the message, which should be published.")
-}
-
-func panicOnError(err error) {
-	if err != nil {
-		panic(err.Error())
-	}
 }

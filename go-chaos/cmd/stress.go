@@ -35,24 +35,37 @@ func AddStressCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "broker",
 		Short: "Put stress on a Zeebe Broker",
 		Long:  `Put stress on a Zeebe Broker. Broker can be identified via ID or partition and role. Stress can be of different kinds: memory, io or CPU.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			internal.Verbosity = Verbose
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
-			port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+			port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+			if err != nil {
+				return err
+			}
 			defer closeFn()
 
 			zbClient, err := internal.CreateZeebeClient(port, makeClientCredentials(flags))
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 			defer zbClient.Close()
 
-			pod := getBrokerPod(k8Client, zbClient, flags.nodeId, flags.partitionId, flags.role)
+			pod, err := getBrokerPod(k8Client, zbClient, flags.nodeId, flags.partitionId, flags.role)
+			if err != nil {
+				return err
+			}
 			internal.LogInfo("Put stress on %s", pod.Name)
 
 			stressType := internal.StressType{CpuStress: flags.cpuStress, IoStress: flags.ioStress, MemStress: flags.memoryStress}
 			err = internal.PutStressOnPod(k8Client, flags.timeoutSec, pod.Name, "zeebe", stressType)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 
@@ -60,17 +73,25 @@ func AddStressCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "gateway",
 		Short: "Put stress on a Zeebe Gateway",
 		Long:  `Put stress on a Zeebe Gateway. Stress can be of different kinds: memory, io or CPU.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			internal.Verbosity = Verbose
 			k8Client, err := createK8ClientWithFlags(flags)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
 
-			pod := getGatewayPod(k8Client)
+			pod, err := getGatewayPod(k8Client)
+			if err != nil {
+				return err
+			}
 			internal.LogInfo("Put stress on %s", pod.Name)
 
 			stressType := internal.StressType{CpuStress: flags.cpuStress, IoStress: flags.ioStress, MemStress: flags.memoryStress}
 			err = internal.PutStressOnPod(k8Client, flags.timeoutSec, pod.Name, "zeebe-gateway", stressType)
-			ensureNoError(err)
+			if err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 
@@ -90,29 +111,35 @@ func AddStressCmd(rootCmd *cobra.Command, flags *Flags) {
 	stress.AddCommand(stressGateway)
 }
 
-func getBrokerPod(k8Client internal.K8Client, zbClient zbc.Client, brokerNodeId int, brokerPartitionId int, brokerRole string) *v1.Pod {
+func getBrokerPod(k8Client internal.K8Client, zbClient zbc.Client, brokerNodeId int, brokerPartitionId int, brokerRole string) (*v1.Pod, error) {
 	var brokerPod *v1.Pod
 	var err error
 	if brokerNodeId >= 0 {
 		brokerPod, err = internal.GetBrokerPodForNodeId(k8Client, int32(brokerNodeId))
-		ensureNoError(err)
+		if err != nil {
+			return nil, err
+		}
 		internal.LogVerbose("Found Broker %s with node id %d.", brokerPod.Name, brokerNodeId)
 	} else {
 		brokerPod, err = internal.GetBrokerPodForPartitionAndRole(k8Client, zbClient, brokerPartitionId, brokerRole)
-		ensureNoError(err)
+		if err != nil {
+			return nil, err
+		}
 		internal.LogVerbose("Found Broker %s as %s for partition %d.", brokerPod.Name, brokerRole, brokerPartitionId)
 	}
 
-	return brokerPod
+	return brokerPod, nil
 }
 
-func getGatewayPod(k8Client internal.K8Client) *v1.Pod {
+func getGatewayPod(k8Client internal.K8Client) (*v1.Pod, error) {
 	pods, err := k8Client.GetGatewayPods()
-	ensureNoError(err)
-
-	if pods != nil && len(pods.Items) > 0 {
-		return &pods.Items[0]
+	if err != nil {
+		return nil, err
 	}
 
-	panic(errors.New(fmt.Sprintf("Expected to find standalone gateway, but found nothing.")))
+	if pods != nil && len(pods.Items) > 0 {
+		return &pods.Items[0], nil
+	}
+
+	return nil, errors.New(fmt.Sprintf("Expected to find standalone gateway, but found nothing."))
 }

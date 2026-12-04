@@ -33,20 +33,21 @@ func AddDatalossSimulationCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "prepare",
 		Short: "Prepare the k8s deployment for dataloss test",
 		Long:  `Prepares the k8s deployment - such as applying patches to statefulsets - to enable applying dataloss commands.`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 			k8Client, err := createK8ClientWithFlags(flags)
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			// Add Init container for dataloss simulation test
 			err = k8Client.ApplyInitContainerPatch()
 
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			internal.LogInfo("Prepared cluster in namesapce %s", k8Client.GetCurrentNamespace())
+			return nil
 		},
 	}
 
@@ -54,18 +55,18 @@ func AddDatalossSimulationCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "delete",
 		Short: "Delete data of a broker",
 		Long:  `Delete data of a broker by deleting the pvc and the pod`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 
 			k8Client, err := createK8ClientWithFlags(flags)
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			pod, err := internal.GetBrokerPodForNodeId(k8Client, int32(flags.nodeId))
 
 			if err != nil {
 				internal.LogInfo("Failed to get pod with nodeId %d %s", flags.nodeId, err)
-				panic(err)
+				return err
 			}
 
 			k8Client.DeletePvcOfBroker(pod.Name)
@@ -74,10 +75,11 @@ func AddDatalossSimulationCmd(rootCmd *cobra.Command, flags *Flags) {
 			err = k8Client.RestartPod(pod.Name)
 			if err != nil {
 				internal.LogInfo("Failed to restart pod %s", pod.Name)
-				panic(err)
+				return err
 			}
 
 			internal.LogInfo("Deleted pod %s in namespace %s", pod.Name, k8Client.GetCurrentNamespace())
+			return nil
 		},
 	}
 
@@ -85,23 +87,23 @@ func AddDatalossSimulationCmd(rootCmd *cobra.Command, flags *Flags) {
 		Use:   "recover",
 		Short: "Recover broker after full data loss",
 		Long:  `Restart the broker after full data loss, wait until the data is fully recovered`,
-		Run: func(cmd *cobra.Command, args []string) {
+		RunE: func(cmd *cobra.Command, args []string) error {
 
 			k8Client, err := createK8ClientWithFlags(flags)
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			err = internal.SetInitContainerBlockFlag(k8Client, flags.nodeId, "false")
 			if err != nil {
-				panic(err)
+				return err
 			}
 
 			pod, err := internal.GetBrokerPodForNodeId(k8Client, int32(flags.nodeId))
 
 			if err != nil {
 				internal.LogInfo("Failed to get pod with nodeId %d %s", flags.nodeId, err)
-				panic(err)
+				return err
 			}
 
 			if flags.awaitReadiness {
@@ -110,10 +112,11 @@ func AddDatalossSimulationCmd(rootCmd *cobra.Command, flags *Flags) {
 
 				if err != nil {
 					internal.LogInfo("%s", err)
-					panic(err)
+					return err
 				}
 				internal.LogInfo("Broker %d is recovered", flags.nodeId)
 			}
+			return nil
 		},
 	}
 

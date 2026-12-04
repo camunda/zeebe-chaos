@@ -20,7 +20,10 @@ import (
 )
 
 func ConnectToZeebeCluster(k8Client internal.K8Client, credentials *internal.ClientCredentials) (zbc.Client, func(), error) {
-	port, closeFn := k8Client.MustGatewayPortForward(0, 26500)
+	port, closeFn, err := k8Client.GatewayPortForward(0, 26500)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	zbClient, err := internal.CreateZeebeClient(port, credentials)
 	if err != nil {
