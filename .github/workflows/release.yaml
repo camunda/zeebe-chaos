@@ -1,4 +1,6 @@
 name: Release zbchaos
+run-name: "Release zbchaos: ${{ github.event.inputs.release }}"
+
 on:
   workflow_dispatch:
     inputs:
