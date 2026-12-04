@@ -15,7 +15,6 @@
 package cmd
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,9 +83,9 @@ func scaleCluster(flags *Flags) error {
 	k8Client, err := createK8ClientWithFlags(flags)
 	ensureNoError(err)
 
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	actuator, closePortForward := k8Client.MustActuatorPortForward()
 	defer closePortForward()
-	currentTopology, err := QueryTopology(port)
+	currentTopology, err := QueryTopology(actuator)
 	ensureNoError(err)
 	if currentTopology.PendingChange != nil {
 		return fmt.Errorf("cluster is already scaling")
@@ -98,11 +97,11 @@ func scaleCluster(flags *Flags) error {
 	}
 
 	if flags.brokers > 0 && len(currentTopology.Brokers) > flags.brokers {
-		_, err = scaleDownBrokers(k8Client, port, flags.brokers, flags.replicationFactor)
+		_, err = scaleDownBrokers(k8Client, actuator, flags.brokers, flags.replicationFactor)
 	} else if len(currentTopology.Brokers) < flags.brokers {
-		_, err = scaleUpBrokers(k8Client, port, flags.brokers, flags.partitionCount, flags.replicationFactor)
+		_, err = scaleUpBrokers(k8Client, actuator, flags.brokers, flags.partitionCount, flags.replicationFactor)
 	} else if currentTopology.partitionCount() <= flags.partitionCount || (flags.replicationFactor > 0 && flags.partitionCount <= 0) {
-		_, err = scalePartitions(k8Client, port, flags.partitionCount, flags.replicationFactor)
+		_, err = scalePartitions(k8Client, actuator, flags.partitionCount, flags.replicationFactor)
 	} else if currentTopology.partitionCount() >= flags.partitionCount {
 		internal.LogInfo("Cannot scale down to %d or it's the same number of partitions", flags.partitionCount)
 	} else {
@@ -114,29 +113,29 @@ func scaleCluster(flags *Flags) error {
 	return nil
 }
 
-func scalePartitions(k8Client internal.K8Client, port int, partitionCount int32, replicationFactor int32) (*ChangeResponse, error) {
-	changeResponse, err := sendScaleRequest(port, nil, partitionCount, false, replicationFactor)
+func scalePartitions(k8Client internal.K8Client, actuator internal.Actuator, partitionCount int32, replicationFactor int32) (*ChangeResponse, error) {
+	changeResponse, err := sendScaleRequest(actuator, nil, partitionCount, false, replicationFactor)
 	ensureNoError(err)
 	return changeResponse, nil
 }
 
-func scaleUpBrokers(k8Client internal.K8Client, port int, brokers int, partitionCount int32, replicationFactor int32) (*ChangeResponse, error) {
-	changeResponse, err := requestBrokerScaling(port, brokers, partitionCount, replicationFactor)
+func scaleUpBrokers(k8Client internal.K8Client, actuator internal.Actuator, brokers int, partitionCount int32, replicationFactor int32) (*ChangeResponse, error) {
+	changeResponse, err := requestBrokerScaling(actuator, brokers, partitionCount, replicationFactor)
 	ensureNoError(err)
 	_, err = k8Client.ScaleZeebeCluster(brokers)
 	ensureNoError(err)
 	timeout := time.Minute * 5
-	err = waitForChange(port, changeResponse.ChangeId, timeout)
+	err = waitForChange(actuator, changeResponse.ChangeId, timeout)
 	return changeResponse, nil
 }
 
-func scaleDownBrokers(k8Client internal.K8Client, port int, brokers int, replicationFactor int32) (*ChangeResponse, error) {
-	changeResponse, err := requestBrokerScaling(port, brokers, 0, replicationFactor)
+func scaleDownBrokers(k8Client internal.K8Client, actuator internal.Actuator, brokers int, replicationFactor int32) (*ChangeResponse, error) {
+	changeResponse, err := requestBrokerScaling(actuator, brokers, 0, replicationFactor)
 	ensureNoError(err)
 
 	// Wait for brokers to leave before scaling down
 	timeout := time.Minute * 25
-	err = waitForChange(port, changeResponse.ChangeId, timeout)
+	err = waitForChange(actuator, changeResponse.ChangeId, timeout)
 	ensureNoError(err)
 	_, err = k8Client.ScaleZeebeCluster(brokers)
 
@@ -144,15 +143,15 @@ func scaleDownBrokers(k8Client internal.K8Client, port int, brokers int, replica
 	return changeResponse, nil
 }
 
-func requestBrokerScaling(port int, brokers int, partitionCount int32, replicationFactor int32) (*ChangeResponse, error) {
+func requestBrokerScaling(actuator internal.Actuator, brokers int, partitionCount int32, replicationFactor int32) (*ChangeResponse, error) {
 	brokerIds := make([]int32, brokers)
 	for i := 0; i < brokers; i++ {
 		brokerIds[i] = int32(i)
 	}
-	return sendScaleRequest(port, brokerIds, partitionCount, false, replicationFactor)
+	return sendScaleRequest(actuator, brokerIds, partitionCount, false, replicationFactor)
 }
 
-func sendScaleRequest(port int, brokerIds []int32, partitionCount int32, force bool, replicationFactor int32) (*ChangeResponse, error) {
+func sendScaleRequest(actuator internal.Actuator, brokerIds []int32, partitionCount int32, force bool, replicationFactor int32) (*ChangeResponse, error) {
 	req := &ClusterPatchRequest{}
 	if force {
 		req = req.withBrokersToRemove(brokerIds)
@@ -161,7 +160,7 @@ func sendScaleRequest(port int, brokerIds []int32, partitionCount int32, force b
 	}
 	req = req.withPartitions(partitionCount, replicationFactor)
 
-	changeResponse, err := sendPatchCluster(port, force, *req)
+	changeResponse, err := sendPatchCluster(actuator, force, *req)
 	if err == nil {
 		return changeResponse, err
 	}
@@ -170,24 +169,24 @@ func sendScaleRequest(port int, brokerIds []int32, partitionCount int32, force b
 	var statErr *httpStatusError
 	if errors.As(err, &statErr) && statErr.StatusCode == http.StatusMethodNotAllowed {
 		internal.LogInfo("PATCH endpoint not supported (<8.6?), falling back to legacy endpoint…")
-		return sendScaleRequestLegacy(port, brokerIds, force, replicationFactor)
+		return sendScaleRequestLegacy(actuator, brokerIds, force, replicationFactor)
 	}
 
 	return nil, err
 }
 
-func sendPatchCluster(port int, force bool, clusterRequest ClusterPatchRequest) (*ChangeResponse, error) {
+func sendPatchCluster(actuator internal.Actuator, force bool, clusterRequest ClusterPatchRequest) (*ChangeResponse, error) {
 	forceParam := "false"
 	if force {
 		forceParam = "true"
 	}
-	url := fmt.Sprintf("http://localhost:%d/actuator/cluster?force=%s", port, forceParam)
+	path := fmt.Sprintf("/cluster?force=%s", forceParam)
 	requestBody, err := json.Marshal(clusterRequest)
 	if err != nil {
 		return nil, err
 	}
-	internal.LogInfo("Requesting scaling %s with input %s \n", url, string(requestBody))
-	resp, err := sendHTTPJsonRequest(url, "PATCH", requestBody)
+	internal.LogInfo("Requesting scaling %s with input %s \n", path, string(requestBody))
+	resp, err := actuator.Do("PATCH", path, "application/json", requestBody)
 	if err != nil {
 		return nil, err
 	}
@@ -209,38 +208,25 @@ func sendPatchCluster(port int, force bool, clusterRequest ClusterPatchRequest) 
 	return &changeResponse, nil
 }
 
-func sendHTTPJsonRequest(url, method string, body []byte) (*http.Response, error) {
-	request, err := http.NewRequest(method, url, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	request.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(request)
-	if err != nil {
-		return nil, err
-	}
-	return resp, nil
-}
-
 // sendScaleRequestLegacy implements the old behavior:
 //
 //	POST http://…/actuator/cluster/brokers?force=…&replicationFactor=…
 //	with a JSON body of brokerIds to support 8.5 chaos tests
-func sendScaleRequestLegacy(port int, brokerIds []int32, force bool, replicationFactor int32) (*ChangeResponse, error) {
+func sendScaleRequestLegacy(actuator internal.Actuator, brokerIds []int32, force bool, replicationFactor int32) (*ChangeResponse, error) {
 	forceParam := "false"
 	if force {
 		forceParam = "true"
 	}
-	url := fmt.Sprintf("http://localhost:%d/actuator/cluster/brokers?force=%s", port, forceParam)
+	path := fmt.Sprintf("/cluster/brokers?force=%s", forceParam)
 	if replicationFactor > 0 {
-		url = url + fmt.Sprintf("&replicationFactor=%d", replicationFactor)
+		path = path + fmt.Sprintf("&replicationFactor=%d", replicationFactor)
 	}
 	request, err := json.Marshal(brokerIds)
 	if err != nil {
 		return nil, err
 	}
-	internal.LogInfo("Requesting scaling %s with input  %s", url, request)
-	resp, err := http.Post(url, "application/json", bytes.NewReader(request))
+	internal.LogInfo("Requesting scaling %s with input  %s", path, request)
+	resp, err := actuator.Do("POST", path, "application/json", request)
 	if err != nil {
 		return nil, err
 	}
@@ -274,10 +260,10 @@ func printCurrentTopology(flags *Flags) error {
 		panic(err)
 	}
 
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	actuator, closePortForward := k8Client.MustActuatorPortForward()
 	defer closePortForward()
 
-	topology, err := QueryTopology(port)
+	topology, err := QueryTopology(actuator)
 	if err != nil {
 		return err
 	}
@@ -295,17 +281,17 @@ func portForwardAndWaitForChange(flags *Flags) error {
 		panic(err)
 	}
 
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	actuator, closePortForward := k8Client.MustActuatorPortForward()
 	defer closePortForward()
 
 	// Allow enough time for large Raft snapshot transfers during data-loss recovery.
 	// Retries and a longer overall budget can be configured in the chaos experiment description.
 	timeout := time.Minute * 15
-	return waitForChange(port, flags.changeId, timeout)
+	return waitForChange(actuator, flags.changeId, timeout)
 }
 
-func waitForChange(port int, changeId int64, timeout time.Duration) error {
-	return waitForChangeWith(func() (*CurrentTopology, error) { return QueryTopology(port) }, changeId, timeout, time.Second*5)
+func waitForChange(actuator internal.Actuator, changeId int64, timeout time.Duration) error {
+	return waitForChangeWith(func() (*CurrentTopology, error) { return QueryTopology(actuator) }, changeId, timeout, time.Second*5)
 }
 
 // waitForChangeWith polls the topology until the change reaches a final state or the timeout elapses.
@@ -398,7 +384,7 @@ func forceFailover(flags *Flags) error {
 	k8Client, err := createK8ClientWithFlags(flags)
 	ensureNoError(err)
 
-	port, closePortForward := k8Client.MustGatewayPortForward(0, 9600)
+	actuator, closePortForward := k8Client.MustActuatorPortForward()
 	defer closePortForward()
 
 	timeout := time.Minute * 5
@@ -407,7 +393,7 @@ func forceFailover(flags *Flags) error {
 	var lastQueryErr error
 
 	for time.Now().Before(deadline) {
-		topology, err := QueryTopology(port)
+		topology, err := QueryTopology(actuator)
 		if err != nil {
 			lastQueryErr = err
 			internal.LogInfo("Failed to query topology: %s", err)
@@ -420,15 +406,15 @@ func forceFailover(flags *Flags) error {
 			case failoverStepWaitForPendingChange:
 				internal.LogInfo("Cluster is already changing, waiting for change %d to complete", topology.PendingChange.Id)
 				// The pending change shares the overall budget instead of getting a fresh timeout.
-				err = waitForChange(port, topology.PendingChange.Id, time.Until(deadline))
+				err = waitForChange(actuator, topology.PendingChange.Id, time.Until(deadline))
 				ensureNoError(err)
 				continue
 			case failoverStepForceRemove:
 				brokersToRemove := getBrokersInOtherRegions(topology, flags.regions, flags.regionId)
-				changeResponse, err := sendScaleRequest(port, brokersToRemove, 0, true, -1)
+				changeResponse, err := sendScaleRequest(actuator, brokersToRemove, 0, true, -1)
 				ensureNoError(err)
 
-				err = waitForChange(port, changeResponse.ChangeId, timeout)
+				err = waitForChange(actuator, changeResponse.ChangeId, timeout)
 				ensureNoError(err)
 				return nil
 			case failoverStepWaitForBrokers:
@@ -485,9 +471,8 @@ func describeChangeStatus(topology *CurrentTopology, changeId int64) ChangeStatu
 	}
 }
 
-func QueryTopology(port int) (*CurrentTopology, error) {
-	url := fmt.Sprintf("http://localhost:%d/actuator/cluster", port)
-	resp, err := http.Get(url)
+func QueryTopology(actuator internal.Actuator) (*CurrentTopology, error) {
+	resp, err := actuator.Do("GET", "/cluster", "", nil)
 	if err != nil {
 		return nil, err
 	}

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/camunda/zeebe-chaos/go-chaos/cmd"
+	"github.com/camunda/zeebe-chaos/go-chaos/internal"
 	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -38,7 +39,7 @@ func Test_ShouldBeAbleToQueryTopology(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	for {
-		topology, err = cmd.QueryTopology(int(mappedPort.Num()))
+		topology, err = cmd.QueryTopology(internal.Actuator{Port: int(mappedPort.Num())})
 		require.NoError(t, err)
 		if topology.Version > 0 || ctx.Err() != nil {
 			break
