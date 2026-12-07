@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/camunda/zeebe-chaos/go-chaos/internal/poll"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/utils/ptr"
 
 	v1 "k8s.io/api/core/v1"
@@ -170,9 +170,7 @@ func (c K8Client) AwaitReadiness() error {
 }
 
 func (c K8Client) AwaitReadinessWithTimeout(timeout time.Duration, tickTime time.Duration) error {
-	poller := poll.New(timeout, tickTime)
-
-	for range poller.AttemptsWithSleep() {
+	err := wait.PollUntilContextTimeout(context.TODO(), tickTime, timeout, true, func(_ context.Context) (bool, error) {
 		brokersAreRunning, err := c.checkIfBrokersAreRunning()
 		if err != nil {
 			LogVerbose("Failed to check broker status. Will retry. %v", err)
@@ -186,11 +184,12 @@ func (c K8Client) AwaitReadinessWithTimeout(timeout time.Duration, tickTime time
 			LogVerbose("Failed to check gateway status. Will retry. %v", err)
 		}
 
-		if brokersAreRunning && gatewaysAreRunning {
-			return nil
-		}
+		return brokersAreRunning && gatewaysAreRunning, nil
+	})
+	if err != nil {
+		return fmt.Errorf("Awaited readiness of pods in namespace %v, but timed out after %v", c.GetCurrentNamespace(), timeout)
 	}
-	return fmt.Errorf("Awaited readiness of pods in namespace %v, but timed out after %v", c.GetCurrentNamespace(), poller.Timeout())
+	return nil
 }
 
 func (c K8Client) checkIfBrokersAreRunning() (bool, error) {
@@ -229,19 +228,23 @@ func (c K8Client) checkIfGatewaysAreRunning() (bool, error) {
 }
 
 func (c K8Client) AwaitPodReadiness(podName string, timeout time.Duration) error {
-	poller := poll.New(timeout, 1*time.Second)
-
-	for range poller.AttemptsWithSleep() {
-		pod, err := c.Clientset.CoreV1().Pods(c.GetCurrentNamespace()).Get(context.TODO(), podName, metav1.GetOptions{})
+	interval := 1 * time.Second
+	err := wait.PollUntilContextTimeout(context.TODO(), interval, timeout, true, func(ctx context.Context) (bool, error) {
+		pod, err := c.Clientset.CoreV1().Pods(c.GetCurrentNamespace()).Get(ctx, podName, metav1.GetOptions{})
 		if err != nil {
-			LogVerbose("Failed to get pod %s. Will retry", pod.Name)
-		} else if pod.Status.Phase == v1.PodRunning && pod.Status.ContainerStatuses[0].Ready { // assuming there is only one container
-			return nil
-		} else {
-			LogVerbose("Pod %s is in phase %s, but not ready. Wait for some seconds", pod.Name, pod.Status.Phase)
+			LogVerbose("Failed to get pod %s. Will retry", podName)
+			return false, nil
 		}
+		if pod.Status.Phase == v1.PodRunning && pod.Status.ContainerStatuses[0].Ready { // assuming there is only one container
+			return true, nil
+		}
+		LogVerbose("Pod %s is in phase %s, but not ready. Wait for some seconds", pod.Name, pod.Status.Phase)
+		return false, nil
+	})
+	if err != nil {
+		return fmt.Errorf("Pod %s is not ready with in given timeout %v", podName, timeout)
 	}
-	return fmt.Errorf("Pod %s is not ready with in given timeout %v", podName, poller.Timeout())
+	return nil
 }
 
 func (c K8Client) RestartPod(podName string) error {

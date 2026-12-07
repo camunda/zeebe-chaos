@@ -15,6 +15,7 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,8 +24,8 @@ import (
 	"time"
 
 	"github.com/camunda/zeebe-chaos/go-chaos/internal"
-	"github.com/camunda/zeebe-chaos/go-chaos/internal/poll"
 	"github.com/spf13/cobra"
+	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 func AddClusterCommands(rootCmd *cobra.Command, flags *Flags) {
@@ -299,9 +300,10 @@ func waitForChange(actuator internal.Actuator, changeId int64, timeout time.Dura
 // A failing query (e.g. the gateway pod we are port-forwarded to is briefly unavailable) is retried
 // after the same interval as a successful one and does not shorten the time budget.
 func waitForChangeWith(queryTopology func() (*CurrentTopology, error), changeId int64, timeout time.Duration, interval time.Duration) error {
-	poller := poll.New(timeout, interval)
 	var lastQueryErr error
-	for i := range poller.AttemptsWithSleep() {
+	iteration := 0
+	err := wait.PollUntilContextTimeout(context.TODO(), interval, timeout, true, func(_ context.Context) (bool, error) {
+		iteration++
 		topology, err := queryTopology()
 		if err != nil {
 			lastQueryErr = err
@@ -315,20 +317,20 @@ func waitForChangeWith(queryTopology func() (*CurrentTopology, error), changeId 
 					changeId = topology.LastChange.Id
 				} else {
 					internal.LogInfo("No change exists")
-					return nil
+					return true, nil
 				}
 			}
 			changeStatus := describeChangeStatus(topology, int64(changeId))
 			switch changeStatus {
 			case ChangeStatusCompleted:
 				internal.LogInfo("Change %d completed successfully", changeId)
-				return nil
+				return true, nil
 			case ChangeStatusFailed:
 				internal.LogInfo("Change %d failed with status %s", changeId, topology.LastChange.Status)
-				return fmt.Errorf("change %d failed with status %s", changeId, topology.LastChange.Status)
+				return false, fmt.Errorf("change %d failed with status %s", changeId, topology.LastChange.Status)
 			case ChangeStatusOutdated:
 				internal.LogInfo("Change %d is outdated but was most likely completed successfully, latest change is %d", changeId, topology.LastChange.Id)
-				return nil
+				return true, nil
 			case ChangeStatusPending:
 				competed := len(topology.PendingChange.Completed)
 				pending := len(topology.PendingChange.Pending)
@@ -339,13 +341,16 @@ func waitForChangeWith(queryTopology func() (*CurrentTopology, error), changeId 
 			}
 		}
 
-		internal.LogVerbose("Waiting %s before checking again. Iteration %d", interval, i+1)
+		internal.LogVerbose("Waiting %s before checking again. Iteration %d", interval, iteration)
+		return false, nil
+	})
+	if wait.Interrupted(err) {
+		if lastQueryErr != nil {
+			return fmt.Errorf("change %d did not complete within %s, the last topology query failed: %w", changeId, timeout, lastQueryErr)
+		}
+		return fmt.Errorf("change %d did not complete within %s", changeId, timeout)
 	}
-
-	if lastQueryErr != nil {
-		return fmt.Errorf("change %d did not complete within %s, the last topology query failed: %w", changeId, poller.Timeout(), lastQueryErr)
-	}
-	return fmt.Errorf("change %d did not complete within %s", changeId, poller.Timeout())
+	return err
 }
 
 type failoverStep string
@@ -384,44 +389,46 @@ func forceFailover(flags *Flags) error {
 	actuator, closePortForward := k8Client.MustActuatorPortForward()
 	defer closePortForward()
 
-	poller := poll.New(time.Minute*5, time.Second*5)
+	timeout := time.Minute * 5
+	interval := time.Second * 5
 	var lastQueryErr error
 
-	for range poller.AttemptsWithSleep() {
+	err = wait.PollUntilContextTimeout(context.TODO(), interval, timeout, true, func(ctx context.Context) (bool, error) {
 		topology, err := QueryTopology(actuator)
 		if err != nil {
 			lastQueryErr = err
 			internal.LogInfo("Failed to query topology: %s", err)
-		} else {
-			lastQueryErr = nil
-			switch nextFailoverStep(topology, flags) {
-			case failoverStepDone:
-				internal.LogInfo("No brokers outside region %d left in the cluster, failover is already done", flags.regionId)
-				return nil
-			case failoverStepWaitForPendingChange:
-				internal.LogInfo("Cluster is already changing, waiting for change %d to complete", topology.PendingChange.Id)
-				// The pending change shares the overall budget instead of getting a fresh timeout.
-				err = waitForChange(actuator, topology.PendingChange.Id, poller.Remaining())
-				ensureNoError(err)
-				continue
-			case failoverStepForceRemove:
-				brokersToRemove := getBrokersInOtherRegions(topology, flags.regions, flags.regionId)
-				changeResponse, err := sendScaleRequest(actuator, brokersToRemove, 0, true, -1)
-				ensureNoError(err)
-
-				err = waitForChange(actuator, changeResponse.ChangeId, poller.Timeout())
-				ensureNoError(err)
-				return nil
-			case failoverStepWaitForBrokers:
-				internal.LogInfo("Waiting for %d brokers in topology, found %d", flags.brokers, len(topology.Brokers))
-			}
+			return false, nil
 		}
-	}
+		lastQueryErr = nil
+		switch nextFailoverStep(topology, flags) {
+		case failoverStepDone:
+			internal.LogInfo("No brokers outside region %d left in the cluster, failover is already done", flags.regionId)
+			return true, nil
+		case failoverStepWaitForPendingChange:
+			internal.LogInfo("Cluster is already changing, waiting for change %d to complete", topology.PendingChange.Id)
+			// The pending change shares the overall budget instead of getting a fresh timeout.
+			deadline, _ := ctx.Deadline()
+			ensureNoError(waitForChange(actuator, topology.PendingChange.Id, time.Until(deadline)))
+		case failoverStepForceRemove:
+			brokersToRemove := getBrokersInOtherRegions(topology, flags.regions, flags.regionId)
+			changeResponse, err := sendScaleRequest(actuator, brokersToRemove, 0, true, -1)
+			ensureNoError(err)
 
-	if lastQueryErr != nil {
-		return fmt.Errorf("timeout waiting for %d brokers in topology, the last topology query failed: %w", flags.brokers, lastQueryErr)
+			ensureNoError(waitForChange(actuator, changeResponse.ChangeId, timeout))
+			return true, nil
+		case failoverStepWaitForBrokers:
+			internal.LogInfo("Waiting for %d brokers in topology, found %d", flags.brokers, len(topology.Brokers))
+		}
+		return false, nil
+	})
+	if wait.Interrupted(err) {
+		if lastQueryErr != nil {
+			return fmt.Errorf("timeout waiting for %d brokers in topology, the last topology query failed: %w", flags.brokers, lastQueryErr)
+		}
+		return fmt.Errorf("timeout waiting for %d brokers in topology", flags.brokers)
 	}
-	return fmt.Errorf("timeout waiting for %d brokers in topology", flags.brokers)
+	return err
 }
 
 func getBrokersInOtherRegions(topology *CurrentTopology, regions int32, regionId int32) []int32 {

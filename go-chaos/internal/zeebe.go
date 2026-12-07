@@ -23,11 +23,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/camunda/zeebe-chaos/go-chaos/internal/poll"
 	"github.com/camunda/zeebe/clients/go/v8/pkg/pb"
 	"github.com/camunda/zeebe/clients/go/v8/pkg/zbc"
 	"google.golang.org/grpc"
 	v1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 func CreateZeebeClient(port int, credentials *ClientCredentials) (zbc.Client, error) {
@@ -357,50 +357,46 @@ func CreateJobCompleter(zbClient zbc.Client, options JobCompleteOptions) (ZCComm
 type ZCCommandSender func() (int64, error)
 
 func CreateProcessInstanceOnPartition(piCreator ProcessInstanceCreator, requiredPartition int32, timeout time.Duration) error {
-	poller := poll.New(timeout, 100*time.Millisecond)
-
-	partitionId := int32(0)
-	for range poller.AttemptsWithSleep() {
+	interval := 100 * time.Millisecond
+	err := wait.PollUntilContextTimeout(context.TODO(), interval, timeout, true, func(_ context.Context) (bool, error) {
 		processInstanceKey, err := piCreator()
 		if err != nil {
 			// we do not return here, since we want to retry until the timeout
 			LogInfo("Encountered an error during process instance creation. Error: %s", err.Error())
-			continue
+			return false, nil
 		}
-		partitionId = ExtractPartitionIdFromKey(processInstanceKey)
+		partitionId := ExtractPartitionIdFromKey(processInstanceKey)
 
 		LogVerbose("Created process instance with key %d on partition %d, required partition %d.", processInstanceKey, partitionId, requiredPartition)
 
-		if partitionId == requiredPartition {
-			return nil
-		} else if requiredPartition == 0 {
-			return nil
-		}
+		return partitionId == requiredPartition || requiredPartition == 0, nil
+	})
+	if err != nil {
+		return errors.New(fmt.Sprintf("Expected to create process instance on partition %d, but timed out after %s.", requiredPartition, timeout.String()))
 	}
-	return errors.New(fmt.Sprintf("Expected to create process instance on partition %d, but timed out after %s.", requiredPartition, poller.Timeout().String()))
+	return nil
 }
 
 func SendCountOfCommands(commandSender ZCCommandSender, countOfInstances int32, timeout time.Duration) error {
-	poller := poll.New(timeout, 100*time.Millisecond)
-
 	count := int32(0)
-	partitionId := int32(0)
-	for range poller.AttemptsWithSleep() {
+	interval := 100 * time.Millisecond
+	err := wait.PollUntilContextTimeout(context.TODO(), interval, timeout, true, func(_ context.Context) (bool, error) {
 		key, err := commandSender()
 		if err != nil {
 			// we do not return here, since we want to retry until the timeout
 			LogInfo("Encountered an error during command sending. Error: %s", err.Error())
-			continue
+			return false, nil
 		}
 		count++
-		partitionId = ExtractPartitionIdFromKey(key)
+		partitionId := ExtractPartitionIdFromKey(key)
 		LogVerbose("[%d/%d] Successful command sent, got response with key %d on partition %d.", count, countOfInstances, key, partitionId)
 
-		if count >= countOfInstances {
-			return nil
-		}
+		return count >= countOfInstances, nil
+	})
+	if err != nil {
+		return errors.New(fmt.Sprintf("Expected to send %d commands, but timed out after %s whereas %d commands have been sent.", countOfInstances, timeout.String(), count))
 	}
-	return errors.New(fmt.Sprintf("Expected to send %d commands, but timed out after %s whereas %d commands have been sent.", countOfInstances, poller.Timeout().String(), count))
+	return nil
 }
 
 func ExtractPartitionIdFromKey(key int64) int32 {

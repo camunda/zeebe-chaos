@@ -20,9 +20,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/camunda/zeebe-chaos/go-chaos/internal/poll"
 	v1 "k8s.io/api/apps/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/util/retry"
 )
 
@@ -74,17 +74,17 @@ func (c K8Client) ScaleZeebeCluster(replicas int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	poller := poll.New(5*time.Minute, 1*time.Second)
-	for range poller.AttemptsWithSleep() {
+	timeout := 5 * time.Minute
+	err = wait.PollUntilContextTimeout(ctx, 1*time.Second, timeout, true, func(ctx context.Context) (bool, error) {
 		scale, err := statefulSets.GetScale(ctx, sfs.Name, meta.GetOptions{})
 		if err != nil {
-			return initialReplicas, err
+			return false, err
 		}
 		LogInfo("Waiting for %d replicas, currently at %d ", replicas, scale.Status.Replicas)
-		if scale.Status.Replicas == int32(replicas) {
-			return initialReplicas, nil
-		}
+		return scale.Status.Replicas == int32(replicas), nil
+	})
+	if wait.Interrupted(err) {
+		return initialReplicas, fmt.Errorf("stateful set %s did not reach %d replicas within %s", sfs.Name, replicas, timeout)
 	}
-
-	return initialReplicas, fmt.Errorf("stateful set %s did not reach %d replicas within %s", sfs.Name, replicas, poller.Timeout())
+	return initialReplicas, err
 }

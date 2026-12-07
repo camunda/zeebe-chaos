@@ -25,9 +25,9 @@ import (
 	"time"
 
 	"github.com/camunda/zeebe-chaos/go-chaos/internal"
-	"github.com/camunda/zeebe-chaos/go-chaos/internal/poll"
 	"github.com/camunda/zeebe/clients/go/v8/pkg/zbc"
 	"github.com/spf13/cobra"
+	"k8s.io/apimachinery/pkg/util/wait"
 )
 
 type Mode string
@@ -176,61 +176,66 @@ func (client *orchestrationRESTClient) takeBackup(backupType BackupType, backupI
 }
 
 func (client *orchestrationRESTClient) waitForBackup(backupType BackupType, backupID int64, timeout time.Duration) error {
-	poller := poll.New(timeout, client.pollInterval())
-	for range poller.AttemptsWithSleep() {
+	err := wait.PollUntilContextTimeout(context.TODO(), client.pollInterval(), timeout, true, func(ctx context.Context) (bool, error) {
 		var backup backupStatus
-		if _, err := client.request(context.TODO(), http.MethodGet, fmt.Sprintf("/backups/%s/%d", backupType, backupID), nil, http.StatusOK, &backup); err != nil {
-			return err
+		if _, err := client.request(ctx, http.MethodGet, fmt.Sprintf("/backups/%s/%d", backupType, backupID), nil, http.StatusOK, &backup); err != nil {
+			return false, err
 		}
 		switch backup.State {
 		case "COMPLETED":
 			internal.LogInfo("%s backup %d completed", backupType, backupID)
-			return nil
+			return true, nil
 		case "FAILED", "DOES_NOT_EXIST":
-			return fmt.Errorf("%s backup %d ended in state %s: %s", backupType, backupID, backup.State, backup.FailureReason)
+			return false, fmt.Errorf("%s backup %d ended in state %s: %s", backupType, backupID, backup.State, backup.FailureReason)
 		}
+		return false, nil
+	})
+	if wait.Interrupted(err) {
+		return fmt.Errorf("%s backup %d did not complete within %s", backupType, backupID, timeout)
 	}
-	return fmt.Errorf("%s backup %d did not complete within %s", backupType, backupID, poller.Timeout())
+	return err
 }
 
 func (client *orchestrationRESTClient) waitForRestore(changeID string, timeout time.Duration) error {
-	poller := poll.New(timeout, client.pollInterval())
-	for range poller.AttemptsWithSleep() {
+	err := wait.PollUntilContextTimeout(context.TODO(), client.pollInterval(), timeout, true, func(ctx context.Context) (bool, error) {
 		var status restoreStatus
-		statusCode, err := client.request(context.TODO(), http.MethodGet, "/restore", nil, http.StatusOK, &status)
+		statusCode, err := client.request(ctx, http.MethodGet, "/restore", nil, http.StatusOK, &status)
 		if err != nil {
 			var httpErr *httpStatusError
 			if errors.As(err, &httpErr) && statusCode == http.StatusNotFound {
-				return nil
+				return true, nil
 			}
-			return err
+			return false, err
 		}
 		if status.ChangeID != changeID {
-			return fmt.Errorf("restore status belongs to change %s instead of %s", status.ChangeID, changeID)
+			return false, fmt.Errorf("restore status belongs to change %s instead of %s", status.ChangeID, changeID)
 		}
 		switch status.Status {
 		case "COMPLETED":
-			return nil
+			return true, nil
 		case "FAILED", "CANCELLED":
-			return fmt.Errorf("restore change %s ended in state %s", changeID, status.Status)
+			return false, fmt.Errorf("restore change %s ended in state %s", changeID, status.Status)
 		}
+		return false, nil
+	})
+	if wait.Interrupted(err) {
+		return fmt.Errorf("restore change %s did not complete within %s", changeID, timeout)
 	}
-	return fmt.Errorf("restore change %s did not complete within %s", changeID, poller.Timeout())
+	return err
 }
 
 func (client *orchestrationRESTClient) waitForChange(changeID string, timeout time.Duration) error {
-	poller := poll.New(timeout, client.pollInterval())
-	for range poller.AttemptsWithSleep() {
+	err := wait.PollUntilContextTimeout(context.TODO(), client.pollInterval(), timeout, true, func(ctx context.Context) (bool, error) {
 		var topology restTopology
-		_, err := client.request(context.TODO(), http.MethodGet, "/topology", nil, http.StatusOK, &topology)
-		if err != nil {
-			return err
+		if _, err := client.request(ctx, http.MethodGet, "/topology", nil, http.StatusOK, &topology); err != nil {
+			return false, err
 		}
-		if topology.LastCompletedChangeID == changeID {
-			return nil
-		}
+		return topology.LastCompletedChangeID == changeID, nil
+	})
+	if wait.Interrupted(err) {
+		return fmt.Errorf("cluster change %s did not complete within %s", changeID, timeout)
 	}
-	return fmt.Errorf("cluster change %s did not complete within %s", changeID, poller.Timeout())
+	return err
 }
 
 func (client *orchestrationRESTClient) request(ctx context.Context, method string, path string, payload any, expectedStatus int, response any) (int, error) {
