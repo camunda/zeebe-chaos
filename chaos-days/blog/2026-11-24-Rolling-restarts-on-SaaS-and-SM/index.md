@@ -195,23 +195,32 @@ The chart shows for each cluster how far the job completions fall below the norm
 | 8.10 REST streaming | 4 minutes, catch-up 10 minutes | dips for about 8 minutes, then catch-up |
 | 8.10 REST long poll | **no completion for 6 minutes** | **no improvement, 0 to 36 jobs per second for 7 minutes** |
 
+### Result
+
 - **`minReadySeconds=90` spaces the pod restarts.** On 8.7 and on 8.10 gRPC the single dip of 2 to 3 minutes became one dip of about 1 minute per pod. The rollout takes longer, about 4 minutes on 8.7 and 5.5 minutes on 8.10 between the first and the last pod.
 - **gRPC streaming had the smallest impact on both versions.**
 - **8.10 REST had a multi-minute impact in both rounds.** With long polling the workers activated no job for 6 minutes, although two of three brokers were up. With streaming the brokers kept completing, but the workers lost the most work of all clusters: the pending completions overflowed, and about 16k completion trackings were dropped and about 12k jobs timed out.
 
-Caveats:
+_Caveats:_
 
 - One run per cluster and round, all six on a shared benchmark cluster. Two unrelated pod evictions disturbed one gateway (8.7, round 1) and one broker (8.10 REST long poll, round 2).
 - The 8.7 REST streaming baseline was degraded: it completed about 96 instead of 153 jobs per second, and its backlog grew. The depth for this cluster is relative to that baseline.
 - For 8.10 REST streaming, the broker side and the worker side disagree in round 2, and we did not find out why.
 
-### Result
-
 SM 8.7 behaves like SaaS. Both have a standalone gateway. REST long polling has the largest impact, `minReadySeconds` spreads and reduces it, and gRPC streaming performs best.
 
 SM 8.10 is worse, and `minReadySeconds` clearly helped only with gRPC streaming. Our hypothesis at that time was the embedded gateway, which takes the client connections down with each broker.
 
-## Client observability
+
+## Found bugs
+
+The report was internally reported and discussed, which follwed with an [EPIC](https://github.com/camunda/camunda/issues/70706) to mitigate impact of rolling restarts in general.
+
+Later, the stall of SM 8.10 with REST long polling turned out to be one: the Java REST client had no connect timeout, see following blog post and issue: [Missing client connect timeout](https://camunda.github.io/zeebe-chaos/2026/11/26/Missing-client-connect-timeout).
+
+In addition, we recommended the use of `spec.minReadySeconds` on the broker StatefulSets to reduce the impact of rolling updates. See [SM issue](https://github.com/camunda/camunda-platform-helm/issues/8047) for example.
+
+### Client observability
 
 Many problems were visible only in the client logs:
 
@@ -219,19 +228,12 @@ Many problems were visible only in the client logs:
 - Clients with long polling log warnings, for example about backpressure, regularly. This noise makes it hard to see which errors matter.
 - The 8.10 load tester has worker metrics (completions and message publications by outcome, pending and dropped completion trackings). They showed the overflow on 8.10 REST streaming, which the broker metrics do not show.
 
-## Found bugs
+## Next steps and recommendations
 
-We did not confirm a product bug in these days. The stall of SM 8.10 with REST long polling turned out to be one: the Java REST client had no connect timeout, see [Missing client connect timeout](https://camunda.github.io/zeebe-chaos/2026/11/26/Missing-client-connect-timeout).
-
-## Recommendations
-
-- Set `spec.minReadySeconds` on the broker StatefulSets to reduce the impact of a rolling update. We roll it out in SaaS and look into whether it can apply to version updates as well. 90 seconds is a starting point that can likely be tuned.
-- Use job streaming instead of long polling where possible. It gave more throughput, and the restarts disrupted it less.
-- Reduce the impact of broker restarts and leadership changes, including the time leader changes and broker bootstraps take. This is where we pay the actual price, see the [issue about leader elections during planned broker restarts](https://github.com/camunda/camunda/issues/70758).
-- Make the client errors clearer and improve the observability of the clients ([issue](https://github.com/camunda/camunda/issues/64528)). The errors look serious and may not be that problematic.
-
-## Next steps
-
-- Check whether an ingress in front of the SM cluster changes the result.
-- Work out a recommendation for SM users on rolling restarts.
-- Open points from SaaS: a backpressure dip of 6.5 hours over the weekend, worker pods that were replaced without us restarting them, process instances that accumulate on the cluster, regular backpressure spikes every 2 to 5 minutes, and restarting the ingress layer.
+  - Set `spec.minReadySeconds` on the broker StatefulSets to reduce the impact of a rolling update. We roll it out in SaaS and look into whether it can apply to version updates as well. 90 seconds is a starting point that can likely be tuned.
+  - Use job streaming instead of long polling where possible. It gave more throughput, and the restarts disrupted it less. See also last blog post.
+  - Reduce the impact of broker restarts and leadership changes, including the time leader changes and broker bootstraps take. This is where we pay the actual price, see the [issue about leader elections during planned broker restarts](https://github.com/camunda/camunda/issues/70758).
+  - Make the client errors clearer and improve the observability of the clients ([issue](https://github.com/camunda/camunda/issues/64528)). The errors look serious and may not be that problematic.
+- Check whether an standalone gateway with 8.10 changes the result
+- Check whether an ingress in front of the SM cluster changes the result
+- Work out a recommendation for SM users on rolling restarts
