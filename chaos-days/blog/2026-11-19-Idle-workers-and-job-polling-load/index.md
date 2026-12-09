@@ -165,13 +165,11 @@ The following table shows the last 15 minutes of each run. No arm had a gateway 
 | 400 idle gRPC streaming, same type, 2 CPU gateway | 400 | 1 s | 7.2 | 21.7 | 2.64 | 0.17 | 0.05 s | 2.11 s |
 
 
-![resource-compare](resources-comparison.png)
-
-![Broker CPU, gateway CPU and job activation p99 with 400 idle workers per protocol](idle-workers-cost.png)
+![CPU throttling and usage for 400 idle workers, REST polling (left) and gRPC streaming (right)](resources-comparison.png)
 
 The Grafana CPU panels of the same runs show it too: REST polling (left) keeps the brokers at about 1.7 to 2.2 cores and the gateways at about 0.5 each at the end of the run, streaming (right) at about 0.8 to 1.1 cores and 0.07 for the gateway. The short 100% CPU throttling peaks of the idle worker pods are their start-up.
 
-![CPU throttling and usage for 400 idle workers, REST polling (left) and gRPC streaming (right)](resources-comparison.png)
+![Broker CPU, gateway CPU and job activation p99 with 400 idle workers per protocol](idle-workers-cost.png)
 
 - **The prediction holds, minus the poll interval and roundtrip:** about 340 gateway requests and about 1,030 broker commands per second.
 - **For each extra command, we have two record writes.** This is because we write, per command, also an event for confirmation. About 325 extra commands per partition per second, in turn, caused about 640 to 660 extra records per second per partition, 28 to 29% more than the baseline of about 2,295. For REST and gRPC polling, that is about 1,950 extra records per second over three partitions; for streaming, only about 90.
