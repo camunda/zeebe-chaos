@@ -34,12 +34,12 @@ Our hypothesis from the start was that:
 We used an 8.7 cluster to match and reproduce a support case.
 :::
 
-All clusters ran Camunda 8.7.44 with the [load test setup](https://github.com/camunda/camunda/tree/main/load-tests/setup/stable-87) `stable-87`:
+All clusters ran Camunda 8.7.44 with the [load test setup](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-87) `stable-87`:
 
 - 3 brokers (4 CPU, 4 GiB), 3 partitions, replication factor 3.
 - A standalone gateway, 2 replicas with 450m CPU and 1 GiB each (our default). Later, we increased it to 2 CPU and 2 GiB per replica.
 - *No secondary storage*, because we wanted to measure the primary storage only.
-- The [`realistic` scenario](https://github.com/camunda/camunda/blob/main/load-tests/setup/scenarios/load-tester-values-realistic-benchmark.yaml): the starter creates 1 root process instance per second, and each root instance starts 50 child instances. The cluster therefore completes about 51 process instances per second (PI/s).
+- The [`realistic` scenario](https://github.com/camunda/camunda/blob/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/scenarios/load-tester-values-realistic-benchmark.yaml): the starter creates 1 root process instance per second, and each root instance starts 50 child instances. The cluster therefore completes about 51 process instances per second (PI/s).
 
 
 **Idle workers** are extra load tester deployments on job types that never get a job. Each has capacity 30 and INFO logging.
@@ -145,7 +145,7 @@ With the following configurations, the small gateway could not handle the load:
 - **1000 idle workers, 10 s, REST:** both gateway pods died with `java.lang.OutOfMemoryError: Java heap space` and went into CrashLoopBackOff.
 - **200 idle workers, 1 s, REST:** the same OOM and CrashLoopBackOff. We deleted the arm, so it is not in the tables. The same arm on gRPC ran without a restart.
 
-Both arms would send about 100 to 200 requests per second to a 450m CPU, 1 GiB gateway. We did not isolate whether the number of open long polls, the REST connections or the worker capacity of 30 drives the heap growth. We tried to reproduce the issue with a larger gateway configuration.
+Both arms would send about 100 to 200 requests per second to a 450m CPU, 1 GiB gateway. We did not isolate whether the number of open long polls, the REST connections or the worker capacity of 30 drives the heap growth. We then reran a heavier arm on a larger gateway to see whether it holds.
 
 #### Reproduction with 400 idle workers
 
@@ -169,6 +169,10 @@ The following table shows the last 15 minutes of each run. No arm had a gateway 
 
 ![Broker CPU, gateway CPU and job activation p99 with 400 idle workers per protocol](idle-workers-cost.png)
 
+The Grafana CPU panels of the same runs show it too: REST polling (left) keeps the brokers at about 1.7 to 2.2 cores and the gateways at about 0.5 each at the end of the run, streaming (right) at about 0.8 to 1.1 cores and 0.07 for the gateway. The short 100% CPU throttling peaks of the idle worker pods are their start-up.
+
+![CPU throttling and usage for 400 idle workers, REST polling (left) and gRPC streaming (right)](resources-comparison.png)
+
 - **The prediction holds, minus the poll interval and roundtrip:** about 340 gateway requests and about 1,030 broker commands per second.
 - **For each extra command, we have two record writes.** This is because we write, per command, also an event for confirmation. About 325 extra commands per partition per second, in turn, caused about 640 to 660 extra records per second per partition, 28 to 29% more than the baseline of about 2,295. For REST and gRPC polling, that is about 1,950 extra records per second over three partitions; for streaming, only about 90.
 - **CPU:** The brokers used 4.6 (gRPC) to 5.7 (REST) cores against about 2.3 to 2.5 at baseline. The gateways used about 1 core on REST, 0.4 on gRPC polling, and 0.17 on streaming.
@@ -185,7 +189,7 @@ The experiments show that idle workers can significantly increase the load on bo
 In detail:
 
 - **Idle workers add extra load to the cluster, as the math says, minus the poll interval and round trip.** Every idle worker sends one `ActivateJobs` request per long poll timeout. Formula: N workers / long polling timeout gives the requests per second.
-- **The brokers load multiplies by the partition count.** One gateway request becomes one `JOB_BATCH ACTIVATE` command *per partition*. With three partitions, we saw that 400 idle workers at 1 second caused about 1,030 broker commands per second extra.
+- **The broker load multiplies by the partition count.** One gateway request becomes one `JOB_BATCH ACTIVATE` command *per partition*. With three partitions, we saw that 400 idle workers at 1 second caused about 1,030 broker commands per second in total, about 970 to 980 more than the baseline.
 - **Same or different job types made no difference at 50 idle workers.** The request rates match, so the gateway does not seem to aggregate idle requests per job type.
 - **No throughput loss while the gateway stayed up, but it is not free.** With 400 idle workers at 1 second, the brokers used 4.6 to 5.7 cores instead of about 2.3, and REST was the only protocol with a latency impact and a small amount of dropped requests. But our cluster ran a realistic load with plenty of headroom. On a cluster that already runs near its limit, the extra commands compete with real work, so expect more backpressure and wasted capacity. We did not test that.
 - **A small gateway can be overwhelmed by many idle workers or high request rates.** Our default load test gateway (0.45 CPU, 1 GiB) is sized for the normal load test, not for hundreds of pollers. It crash-looped with `OutOfMemoryError` on REST with 1000 idle workers (10 s long polling timeout) and 200 idle workers (1 s long polling timeout), which is about 100 to 200 requests per second. A 2 CPU, 2 GiB gateway (2 replicas) held 400 idle workers.
