@@ -24,7 +24,7 @@ Job workers that poll for job types without work are easy to end up with: one wo
 - **Idle workers add extra load to the cluster, exactly as the math says.** Every idle worker sends one `ActivateJobs` request per long poll timeout: N / 10 per second with the default 10 seconds long polling timeout, about N per second with 1 second timeout (a bit less in practice, see below).
 - **The brokers multiply it by the partition count.** One gateway request becomes one `JOB_BATCH ACTIVATE` command *per partition*. With three partitions, 400 idle workers at 1 second caused about 1,030 broker commands per second.
 - **Same or different job types made no difference at 50 idle workers.** The request rates match, so the gateway does not seem to aggregate idle requests per job type.
-- **No throughput loss while the gateway stayed up, but it is not free.** With 400 idle workers at 1 second the brokers used 4.5 to 5.6 cores instead of about 2.3, and REST was the only protocol with a latency impact and dropped requests (about 2 per second, which is backpressure). Our cluster ran a realistic load with plenty of headroom. On a cluster that already runs near its limit, the extra commands compete with real work, so expect more backpressure and wasted capacity. We did not test that.
+- **No throughput loss while the gateway stayed up, but it is not free.** With 400 idle workers at 1 second the brokers used 4.6 to 5.7 cores instead of about 2.3, and REST was the only protocol with a latency impact and dropped requests (about 2 per second, which is backpressure). Our cluster ran a realistic load with plenty of headroom. On a cluster that already runs near its limit, the extra commands compete with real work, so expect more backpressure and wasted capacity. We did not test that.
 - **A small gateway can be overwhelmed by many idle workers or high request rates.** Our default load test gateway (0.45 CPU, 1 GiB) is sized for the normal load test, not for hundreds of pollers. It crash-looped with `OutOfMemoryError` on REST with 1000 idle workers (10 s) and 200 idle workers (1 s), which is about 100 to 200 requests per second. A 2 CPU, 2 GiB gateway (2 replicas) held 400 idle workers.
 - **Job streaming removes most of the overhead:** almost no extra activations or records, broker CPU close to the baseline, and the best latency. 
 
@@ -126,35 +126,27 @@ The following table shows 30 minute averages for different configurations of idl
 https://camunda.slack.com/docs/T0PM0P1SA/F0CK8L6G3NV?focus_section_id=temp:C:FCIa1a92781299497845d21dce64
  -->
 
-| Arm | Idle workers | Timeout| ActivateJobs/s | Broker CPU (cores) | Gateway CPU (cores) | PI/s |
-| --- | --- | --- | --- | --- | --- |
-| Baseline REST | 0 | 12.8 | 2.46 | 0.46 | 51.0 |
-| REST, different types | 10 | 13.7 | 2.77 | 0.48 | 51.0 |
-| REST, different types | 50 | 17.6 | 2.65 | 0.47 | 51.0 |
-| REST, same type | 50 | 17.7 | 2.47 | 0.44 | 51.0 |
-| REST, different types | 200 | 32.4 | 2.90 | 0.55 | 51.0 |
-| Baseline gRPC long poll | 0 | 12.6 | 2.27 | 0.16 | 51.0 |
-| gRPC long poll, different types | 200 | 32.3 | 2.56 | 0.17 | 51.0 |
-| Baseline gRPC streaming | 0 | 0.8 | 2.40 | 0.13 | 51.0 |
-| gRPC streaming, different types | 50 | 1.7 | 2.38 | 0.14 | 51.0 |
-| gRPC streaming, same type | 50 | 1.8 | 2.59 | 0.17 | 51.0 |
+| Arm | Idle workers | Timeout | Gateway requests/s | ACTIVATE commands/s | Broker CPU (cores) | Gateway CPU (cores) | Job activation p99 | PI execution p99 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Baseline REST | 0 | 10 s | 12.8 | 53.9 | 2.46 | 0.46 | 0.68 s | 3.73 s |
+| REST, different types | 10 | 10 s | 13.7 | 56.5 | 2.78 | 0.48 | 0.69 s | 3.73 s |
+| REST, different types | 50 | 10 s | 17.6 | 68.4 | 2.65 | 0.47 | 0.67 s | 3.72 s |
+| REST, same type | 50 | 10 s | 17.7 | 68.8 | 2.47 | 0.44 | 0.66 s | 3.73 s |
+| REST, different types | 200 | 10 s | 32.3 | 112.2 | 2.92 | 0.55 | 0.74 s | 3.94 s |
+| Baseline gRPC long poll | 0 | 10 s | 12.6 | 53.8 | 2.27 | 0.17 | 0.61 s | 3.72 s |
+| gRPC long poll, different types | 200 | 10 s | 32.3 | 113.8 | 2.57 | 0.17 | 0.64 s | 3.73 s |
+| Baseline gRPC streaming | 0 | 10 s | 0.8 | 4.4 | 2.41 | 0.13 | 0.08 s | 1.77 s |
+| gRPC streaming, different types | 50 | 10 s | 1.7 | 7.7 | 2.39 | 0.14 | 0.09 s | 1.77 s |
+| gRPC streaming, same type | 50 | 10 s | 1.8 | 8.0 | 2.60 | 0.17 | 0.10 s | 1.85 s |
+
+All arms completed 51 PI/s (the cluster's target) and dropped practically no requests.
 
 - **The math holds:** about +1 request per second with 10 idle workers, +5 with 50, +20 with 200.
-- **Same and different job types behave the same** at 50 idle workers with similar request rates and CPU. The gateway does not seem to aggregate idle requests per job type.
-
-
-<!-- TODO ADD TO THE TABLE -->
-<!-- - Job batch records  -->
-<!-- - Job activation p99 -->
-<!-- - process execution p99 -->
-
-- **No throughput drop, no dropped requests, flat latency.** Job activation p99 stayed between 0.6 and 0.74 s and PI execution p99 at 3.7 to 3.9 s in all long poll arms. The 200 idle REST arm is slightly higher (job activation p99 0.74 s against 0.68 s).
-
-
-- **REST costs the gateway more than gRPC:** CPU usage is higher on REST against on gRPC for the same request rate.
-- **Streaming has no polling load** (1 to 2 activations per second even with 50 idle workers), and is faster: 
-
-job activation p99 about 0.1 s against 0.6 to 0.7 s, PI execution p99 about 1.8 s against 3.7 s.
+- **Every extra request costs three broker commands.** Per idle request, the brokers get 3.0 more `ACTIVATE` commands (50 idle workers: +4.8 requests, +14.5 commands; 200 idle workers: +19.5 requests, +58 commands). That is the partition count.
+- **Same and different job types behave the same** at 50 idle workers: 17.6 against 17.7 requests, 68.4 against 68.8 commands, similar CPU and latency. The gateway does not seem to aggregate idle requests per job type.
+- **Latency is flat.** On all long poll arms job activation p99 stayed between 0.61 and 0.74 s and PI execution p99 at 3.7 to 3.9 s. Only the 200 idle REST arm is slightly higher (0.74 s against 0.68 s and 3.94 s against 3.73 s).
+- **REST costs the gateway more than gRPC** for the same request rate: 0.55 cores on REST against 0.17 on gRPC at about 32 requests per second.
+- **Streaming has almost no polling load** (1 to 2 requests and 4 to 8 commands per second, even with 50 idle workers) and is faster: job activation p99 0.08 to 0.10 s against 0.6 to 0.7 s, PI execution p99 about 1.8 s against 3.7 s.
 
 ### Too many REST long polls crash a small gateway
 
@@ -171,33 +163,30 @@ Both arms would send about 100 to 200 requests per second to a 450m CPU, 1 GiB g
 
 Based on our previous math: 400 idle workers at 1 second should produce about 400 gateway requests and about 1,200 broker commands per second.
 
-Following table shows the last 15 minutes of each run. No arm had a gateway restart in this window. The 400 worker arms ran on the 2 CPU gateway, the two baselines on the small 450m CPU gateway.
+The following table shows the last 15 minutes of each run, ending at about 16:10 CET. No arm had a gateway restart in this window. The 400 worker arms ran on the 2 CPU gateway, the two baselines on the small 450m CPU gateway. All arms completed 51 PI/s.
 
-<!-- TODO we should align the table formats -->
+![comparison](compare-latencies.png)
 
-| Arm (1 s timeout) | Gateway requests/s | Broker commands/s | Broker CPU | Gateway CPU | Job activation p99 | Dropped/s |
-| --- | --- | --- | --- | --- | --- | --- |
-| Baseline REST | 13.2 | 52.8 | 2.23 | 0.43 | 12.9 s (outlier) | 0 |
-| Baseline gRPC | 12.7 | 53.6 | 2.47 | 0.13 | 0.63 s | 0 |
-| 400 idle REST (2 CPU gateway) | 338 | 1022 | 5.63 | 0.98 | 2.21 s | 2.04 |
-| 400 idle gRPC long poll (2 CPU gateway) | 342 | 1039 | 4.51 | 0.39 | 0.70 s | 0.02 |
-| 400 idle gRPC streaming (2 CPU gateway) | 7.1 | 21.7 | 2.61 | 0.16 | 0.05 s | 0 |
+| Arm | Idle workers | Timeout | Gateway requests/s | ACTIVATE commands/s | Broker CPU (cores) | Gateway CPU (cores) | Job activation p99 | PI execution p99 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Baseline REST | 0 | 1 s | 13.2 | 52.7 | 2.27 | 0.43 | 12.9 s (outlier) | 21.9 s (outlier) |
+| Baseline gRPC long poll | 0 | 1 s | 12.7 | 53.6 | 2.48 | 0.13 | 0.64 s | 3.73 s |
+| 400 idle REST, same type, 2 CPU gateway | 400 | 1 s | 338 | 1,023 | 5.71 | 1.04 | 2.16 s | 4.39 s |
+| 400 idle gRPC long poll, same type, 2 CPU gateway | 400 | 1 s | 341 | 1,038 | 4.58 | 0.40 | 0.72 s | 3.73 s |
+| 400 idle gRPC streaming, same type, 2 CPU gateway | 400 | 1 s | 7.2 | 21.7 | 2.64 | 0.17 | 0.05 s | 2.11 s |
 
 ![Broker CPU, gateway CPU and job activation p99 with 400 idle workers per protocol](idle-workers-cost.png)
 
 - **The prediction holds, minus the poll interval:** about 340 gateway requests and about 1,030 broker commands per second. The factor of 3 is the partition count.
-- **Each extra command writes two records.** About 325 extra commands per partition and second caused about 650 to 700 extra records per second per partition, 28 to 30% more than the baseline of about 2,295. For REST and gRPC polling that is about 2,000 extra records per second over three partitions, for streaming only about 110.
-- **CPU:** the brokers used 4.5 (gRPC) to 5.6 (REST) cores against about 2.3 at baseline. The gateways used about 1 core on REST, 0.4 on gRPC polling and 0.16 on streaming.
-- **Latency and drops:** REST was the only arm with a visible effect, with about 2 dropped requests per second. gRPC polling stayed at the baseline latency.
+- **Each extra command writes two records.** About 325 extra commands per partition and second caused about 640 to 660 extra records per second per partition, 28 to 29% more than the baseline of about 2,295. For REST and gRPC polling that is about 1,950 extra records per second over three partitions, for streaming only about 90.
+- **CPU:** the brokers used 4.6 (gRPC) to 5.7 (REST) cores against about 2.3 to 2.5 at baseline. The gateways used about 1 core on REST, 0.4 on gRPC polling and 0.17 on streaming.
+- **Latency and drops:** REST was the only arm with a visible effect, with about 2 dropped requests per second (job activation p99 2.2 s). gRPC polling stayed at the baseline latency.
 - **Still no throughput loss:** all arms held 51 PI/s. Our cluster has plenty of headroom. On a cluster near its limit, or where one broker leads more than one partition, the extra records and CPU could matter. We did not test this.
-- **The REST baseline with 1 s timeout is an outlier.** Its job activation p99 of 12.9 s and PI execution p99 of 21.9 s do not fit the normal throughput, drops and gateway. It has no idle workers, so idle polling is not the cause. We did not find the cause (a stale histogram from the start-up phase is possible).
-
-
+- **The REST baseline with 1 s timeout is an outlier because of short spikes.** Its job activation p99 of 12.9 s and PI execution p99 of 21.9 s over the 15 minutes come from two stalls of about 3 minutes each (about 15:49 and 16:06 CET, 17 minutes apart), where the p99 jumped to 13 to 26 s. Outside of them the p99 stays at 0.63 to 0.71 s, like the gRPC baseline, and throughput did not change. The arm has no idle workers, so idle polling is not the cause. We did not find the cause: the gateway CPU throttling (about 15%) and the request rate (up to about 18 per second) hardly moved at the spikes.
 
 
 ## Conclusion
 
-![comparison](compare-latencies.png)
 
 The experiments show that idle workers can significantly increase the load on both the gateway and the brokers, even if they are not performing any actual work. The impact is more pronounced with shorter long poll timeouts and a higher number of partitions. Job streaming is an effective way to mitigate this overhead.
 
@@ -206,7 +195,7 @@ In detail:
 - **Idle workers add extra load to the cluster, exactly as the math says.** Every idle worker sends one `ActivateJobs` request per long poll timeout. Formula: N worker / long polling timeout gives us how many requests are sent.
 - **The brokers load multiplies by the partition count.** One gateway request becomes one `JOB_BATCH ACTIVATE` command *per partition*. With three partitions, we saw that 400 idle workers at 1 second caused about 1,030 broker commands per second extra.
 - **Same or different job types made no difference at 50 idle workers.** The request rates match, so the gateway does not seem to aggregate idle requests per job type.
-- **No throughput loss while the gateway stayed up, but it is not free.** With 400 idle workers at 1 second the brokers used 4.5 to 5.6 cores instead of about 2.3, and REST was the only protocol with a latency impact and small amount of dropped requests. But, our cluster ran a realistic load with plenty of headroom. On a cluster that already runs near its limit, the extra commands compete with real work, so expect more backpressure and wasted capacity. We did not test that.
+- **No throughput loss while the gateway stayed up, but it is not free.** With 400 idle workers at 1 second the brokers used 4.6 to 5.7 cores instead of about 2.3, and REST was the only protocol with a latency impact and small amount of dropped requests. But, our cluster ran a realistic load with plenty of headroom. On a cluster that already runs near its limit, the extra commands compete with real work, so expect more backpressure and wasted capacity. We did not test that.
 - **A small gateway can be overwhelmed by many idle workers or high request rates.** Our default load test gateway (0.45 CPU, 1 GiB) is sized for the normal load test, not for hundreds of pollers. It crash-looped with `OutOfMemoryError` on REST with 1000 idle workers (10 s long polling timeout) and 200 idle workers (1 s long polling timeout), which is about 100 to 200 requests per second. A 2 CPU, 2 GiB gateway (2 replicas) held 400 idle workers.
 - **Job streaming removes most of the overhead:** almost no extra activations or records, broker CPU close to the baseline, and the best latency. 
 
