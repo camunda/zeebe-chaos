@@ -27,7 +27,7 @@ All results are single runs on shared benchmark clusters, so read them as trends
 
 ## Setup
 
-All experiments ran on the following setup, unless an experiment says otherwise.
+All experiments used the following load and client variants, on either the SM or the SaaS setup, unless an experiment says otherwise.
 
 - **Load:** the [`realistic` scenario](https://github.com/camunda/camunda/blob/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/scenarios/load-tester-values-realistic-benchmark.yaml) (bank dispute handling, six job types). The starter creates 1 root process instance per second, and each root instance starts 50 child instances. The dashboards count the child instances as well, so they show about 51 process instances per second. The workers activate about 150 jobs per second, which is a measured value, not a setting.
 - **Client variants:** REST long polling, gRPC long polling and gRPC streaming are what the names say. "REST streaming" is a hybrid: the Java client is set to prefer REST and has job streaming enabled, so it receives the jobs over a gRPC stream and uses REST for the other requests, such as completing the jobs.
@@ -43,6 +43,8 @@ A rolling restart of a gateway Deployment [creates a new pod before it deletes a
 :::
 
 ## Chaos Experiment: SM, REST long polling, gRPC long polling and gRPC streaming (2026-11-20)
+
+We started on Self-Managed, to see how a rolling restart of the brokers and gateways affects workers on three of the client variants.
 
 ### Expected
 
@@ -78,6 +80,8 @@ Our SM test setup differs from SaaS: it has no ingress, and 8.10 embeds the gate
 
 ## Chaos Experiment: SaaS 8.10, gateway and broker restarts (2026-11-23)
 
+We restarted the gateways and the brokers of the SaaS 8.10 cluster.
+
 ### Expected
 
 Based on our previous observations, restarting a gateway, rolling or forced, should have an observable impact. A rolling restart of the brokers causes a short dip while the partition leaders move as well.
@@ -104,6 +108,8 @@ To explain this a little: A StatefulSet replaces its pods one by one and continu
 `spec.minReadySeconds` changes this. The StatefulSet waits until a new pod has been ready for the given time before it replaces the next pod. The field is not part of the pod template, so setting it does not restart anything, and the next rollout uses it. See the [Kubernetes documentation](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#minimum-ready-seconds). We used 90 seconds. The price is that the rollout takes longer, and during version updates you could run a mixed set of versions.
 
 ## Chaos Experiment: SaaS 8.7, broker restarts with and without `minReadySeconds` (2026-11-24)
+
+To test the `minReadySeconds` idea, we restarted the brokers of the SaaS 8.7 cluster with and without it.
 
 ### Expected
 
@@ -133,6 +139,8 @@ The clients logged many errors. Without the setting, mostly `429` errors and req
 
 ## Chaos Experiment: SaaS, Elasticsearch rolling restarts (2026-11-24)
 
+Updates also roll Elasticsearch, so we checked whether the clients notice it.
+
 ### Expected
 
 Elasticsearch has no role in the request path of the clients, so a rolling restart should not affect them as long as the exporters can catch up.
@@ -149,7 +157,7 @@ No meaningful impact on the clients. We think the impact depends on how long Ela
 
 ## Chaos Experiment: SaaS 8.10, protocols with and without `minReadySeconds` (2026-11-25)
 
-The following was not tested on the 8.7 cluster, as the earlier SaaS runs showed no differences between the versions, and the deployments are the same in SaaS.
+To see whether the client protocol changes the effect of `minReadySeconds`, we ran the broker restart with different workers on the SaaS 8.10 cluster. We did not test this on the 8.7 cluster, as the earlier SaaS runs showed no differences between the versions, and the deployments are the same in SaaS.
 
 ### Expected
 
@@ -176,6 +184,8 @@ Enabling REST streaming also raised the throughput by 12 to 18%, as the cluster 
 Streaming was less affected than long polling, and `minReadySeconds` reduced the dip for streaming. For long polling, the run with the setting looked better, but the instability afterward makes this a single, unconfirmed observation.
 
 ## Chaos Experiment: six SM clusters, broker restarts with and without `minReadySeconds` (2026-11-25)
+
+To find out whether the SaaS findings hold on Self-Managed, we repeated the broker restart there.
 
 ### Expected
 
