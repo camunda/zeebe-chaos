@@ -15,11 +15,11 @@ authors:
 
 # Chaos Day Summary
 
-In these Chaos days we wanted to understand what the impact of rolling restarts is on clients.
+In these Chaos Days, we wanted to understand the impact of rolling restarts on clients.
 
-Job workers can run into connectivity, throughput and backpressure problems when the cluster restarts or updates. Over several days (2026-11-20 to 2026-11-25) we restarted gateways, brokers and Elasticsearch on Self-Managed (SM) and SaaS clusters (8.7 and 8.10) under a realistic load, with up to four client variants: REST long polling, gRPC long polling, gRPC job streaming and (8.10) REST job streaming.
+Job workers can run into connectivity, throughput, and backpressure problems when the cluster restarts or updates. Over several days (2026-11-20 to 2026-11-25), we restarted gateways, brokers, and Elasticsearch on Self-Managed (SM) and SaaS clusters (8.7 and 8.10) under a realistic load, with up to four client variants: REST long polling, gRPC long polling, gRPC job streaming, and (8.10) REST job streaming.
 
-**TL;DR:** We tested SM and SaaS clusters, and got divergent results. In SaaS clusters, Gateway restarts had no or only a marginal impact, but rolling restarts of the brokers cut the throughput sharply (up to 70 to 80%). SM experienced significant disruptions, especially for REST long polling workers. We identified a Kubernetes setting: `spec.minReadySeconds=90` which helped us in SaaS. It spaces the pod restarts and mostly softened the impact. Overall, we observed that job streaming is less affected than long polling on such rolling restarts. On self-managed clusters 8.10 the REST workers stalled for minutes, even with this new setting, which we will cover in a follow-up post.
+**TL;DR:** We tested SM and SaaS clusters, and got divergent results. In SaaS clusters, Gateway restarts had no or only a marginal impact, but rolling restarts of the brokers cut the throughput sharply (up to 70 to 80%). SM experienced significant disruptions, especially for REST long polling workers. We identified a Kubernetes setting: `spec.minReadySeconds=90` which helped us in SaaS. It spaced out the pod restarts and mostly softened the impact. Overall, we observed that job streaming is less affected than long polling on such rolling restarts. On self-managed clusters 8.10, the REST workers stalled for minutes, even with this new setting, which we will cover in a follow-up post.
 
 <!--truncate-->
 
@@ -27,10 +27,10 @@ All results are single runs on shared benchmark clusters, so read them as trends
 
 ## Setup
 
-- **Load:** the `realistic` scenario (bank dispute handling, six job types), one root-level process instance and about 150 job activations per second. The dashboards count the child instances as well, so they show about 51 process instances per second.
+- **Load:** the `realistic` scenario (bank dispute handling, six job types), one root-level process instance, and about 150 job activations per second. The dashboards count the child instances as well, so they show about 51 process instances per second.
 - **SM:** clusters with 3 brokers and 3 partitions, 8.7 with a standalone gateway (two replicas) and 8.10 with an embedded gateway. The clients connect directly to the Kubernetes Service, with no ingress.
 - **SaaS:** cluster A with 8.10 and cluster B with 8.7, both G3-M. SaaS runs the gateways as a separate Deployment.
-- **Restarts:** `kubectl rollout restart` for the gateways, the broker StatefulSet and Elasticsearch, and `kubectl delete pod` for forced gateway restarts. 
+- **Restarts:** `kubectl rollout restart` for the gateways, the broker StatefulSet, and Elasticsearch, and `kubectl delete pod` for forced gateway restarts. 
 
 :::note
 A rolling restart of a gateway Deployment [creates a new pod before it deletes an old one](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#creating-a-deployment), so there is always a ready gateway. With an embedded gateway, a broker restart is also a gateway restart.
@@ -44,7 +44,7 @@ Rolling restarts of brokers and gateways cost some throughput, but only for a sh
 
 ### Actual
 
-We ran six clusters, 8.7 and 8.10, each with workers on REST long polling, gRPC long polling or gRPC streaming. Every cluster had 15 minutes of steady state, then a rolling restart of the brokers (on 8.10 this includes the gateways), then 10 minutes of recovery, and on 8.7 a rolling restart of the standalone gateway.
+We ran six clusters, 8.7 and 8.10, each with workers on REST long polling, gRPC long polling, or gRPC streaming. Every cluster had 15 minutes of steady state, then a rolling restart of the brokers (on 8.10 this includes the gateways), then 10 minutes of recovery, and on 8.7 a rolling restart of the standalone gateway.
 
 The workers in this run were built from `main`, so they used a newer client than the servers. We repeated the REST runs later with matching clients, which we cover in the follow-up post.
 
@@ -56,17 +56,17 @@ The workers in this run were built from `main`, so they used a newer client than
 
 ![8.7 restart of the brokers with REST long polling, gRPC long polling and gRPC streaming](sm-87-broker-restart.png)
 
-**8.7, gateway restart.** With gRPC streaming the gateway restart was invisible in the processing metrics. gRPC long polling stayed noisy. With REST long polling the throughput went to 0 for about 3 minutes and took about 8 minutes to recover.
+**8.7, gateway restart.** With gRPC streaming, the gateway restart was invisible in the processing metrics. gRPC long polling stayed noisy. With REST long polling, the throughput went to 0 for about 3 minutes and took about 8 minutes to recover.
 
 ![8.7 restart of the gateways with REST long polling, gRPC long polling and gRPC streaming](sm-87-gateway-restart.png)
 
-We looked for the cause of the REST stalls. Our first hypothesis was that the REST client keeps a long poll request pinned to a dead gateway. A 1 second long poll timeout did not shorten the outage, so this alone was not it. As a cross-check we ran k6 with 50 virtual users doing job activations with a 10 second long poll. On 8.7 k6 saw almost no errors. On 8.10 k6 also lost about 3 minutes of successful requests, with timeouts and refused connections, so on 8.10 the REST endpoint was unreachable for other clients too. The k6 requests on 8.10 timed out after 20 seconds, while the Java workers waited much longer.
+We looked for the cause of the REST stalls. Our first hypothesis was that the REST client keeps a long poll request pinned to a dead gateway. A 1-second long poll timeout did not shorten the outage, so this alone was not it. As a cross-check, we ran k6 with 50 virtual users doing job activations with a 10-second long poll. On 8.7, k6 saw almost no errors. On 8.10, k6 also lost about 3 minutes of successful requests, with timeouts and refused connections, so on 8.10 the REST endpoint was unreachable for other clients too. The k6 requests on 8.10 timed out after 20 seconds, while the Java workers waited much longer.
 
 ![8.10 restart of the brokers, k6 job activation and the normal workload](sm-810-k6-activation.png)
 
 ### Result
 
-The restarts are not free, even with a healthy three broker cluster. gRPC streaming recovered fastest and cleanest, and REST long polling was the worst setup on both versions, with a multi-minute outage when the gateway restarts. On 8.10 the outage was deeper, and our hypothesis at that time was the embedded gateway, since the entry point restarts together with the broker. We had no full explanation yet, and we also saw dips in the other setups after every broker restart.
+The restarts are not free, even with a healthy three-broker cluster. gRPC streaming recovered fastest and cleanest, and REST long polling was the worst setup on both versions, with a multi-minute outage when the gateway restarts. On 8.10, the outage was deeper, and our hypothesis at that time was the embedded gateway, since the entry point restarts together with the broker. We had no full explanation yet, and we also saw dips in the other setups after every broker restart.
 
 Our SM test setup differs from SaaS: it has no ingress, and 8.10 embeds the gateway, so its restart coincides with the broker restart. The impact of restarts can therefore vary, which is why we wanted to run the same experiments on SaaS.
 
@@ -78,7 +78,7 @@ Based on our previous observations, restarting a gateway, rolling or forced, sho
 
 ### Actual
 
-**Gateway.** We restarted the gateways rolling, deleted single pods (`--grace-period=1`, `--now`) and deleted both pods at once. The clients lost little: a small dip, a longer availability check and slightly more backpressure at most.
+**Gateway.** We restarted the gateways rolling, deleted single pods (`--grace-period=1`, `--now`), and deleted both pods at once. The clients lost little: a small dip, a longer availability check, and slightly more backpressure at most.
 
 ![Restart of all gateway pods](gateway-restart-all-pods.png)
 
@@ -88,13 +88,13 @@ Based on our previous observations, restarting a gateway, rolling or forced, sho
 
 ### Result
 
-The gateway restarts were harmless, this was different to our SM results. The broker restart was not a short dip: it cut the activations by more than half. The results are in contrast to our previous observations on rolling restarts.
+The gateway restarts were harmless; this was different from our SM results. The broker restart was not a short dip: it cut the activations by more than half. The results are in contrast to our previous observations on rolling restarts.
 
 ## The idea: `spec.minReadySeconds`
 
 We were discussing the results and realized that the dip during broker restarts could be mitigated by ensuring that each broker has enough time to become fully ready before the next one is restarted. This led us to consider the `spec.minReadySeconds` field in the StatefulSet.
 
-To explain this a little: A StatefulSet replaces its pods one by one and continues as soon as the new pod is ready. For a broker this is too early: ready does not mean that the leadership has moved back and the cluster has settled, so the next broker goes down while the cluster is still shaky.
+To explain this a little: A StatefulSet replaces its pods one by one and continues as soon as the new pod is ready. For a broker, this is too early: ready does not mean that the leadership has moved back and the cluster has settled, so the next broker goes down while the cluster is still shaky.
 `spec.minReadySeconds` changes this. The StatefulSet waits until a new pod has been ready for the given time before it replaces the next pod. The field is not part of the pod template, so setting it does not restart anything, and the next rollout uses it. See the [Kubernetes documentation](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#minimum-ready-seconds). We used 90 seconds. The price is that the rollout takes longer, and during version updates you could run a mixed set of versions.
 
 ## Chaos Experiment: SaaS 8.7, broker restarts with and without `minReadySeconds` (2026-11-24)
@@ -107,17 +107,17 @@ We expected that 8.7 would behave similarly to 8.10, with the broker restarts ca
 
 We restarted the brokers four times, twice without and twice with `minReadySeconds=90`, and restarted the gateways once.
 
-**Without the setting**, processing and requests dropped by about 70 to 80%, backpressure spiked to 80 to 90% and our test SLO was missed (reaching 150 jobs per second). The impact was similar in both runs.
+**Without the setting**, processing and requests dropped by about 70 to 80%, backpressure spiked to 80 to 90%, and our test SLO was missed (reaching 150 jobs per second). The impact was similar in both runs.
 
 ![Broker rolling restart without minReadySeconds](day2-rollout-restart-broker-overview.png)
 
-**With the setting**, the first run showed only smaller dips in the throughput and no significant backpressure. The second run had an impact of about 10 to 20% on processing and requests and slightly more backpressure. The rollouts took clearly longer.
+**With the setting**, the first run showed only smaller dips in throughput and no significant backpressure. The second run had an impact of about 10 to 20% on processing and requests and slightly more backpressure. The rollouts took clearly longer.
 
 ![Broker rolling restarts on SaaS 8.7, the two runs without (normal) and the two with minReadySeconds](day2-2-run-min-ready-overview.png)
 
 ![Broker rollout on SaaS 8.7, all four runs](day2-min-ready-rollout.png)
 
-The clients logged many errors. Without the setting mostly `429` and request limit exhausted. With the setting they still logged `500` and `503` errors that look serious, although the error rate was much lower. Our client metrics showed none of them.
+The clients logged many errors. Without the setting, mostly `429` errors and request limit exhaustion. With the setting, they still logged `500` and `503` errors that look serious, although the error rate was much lower. Our client metrics showed none of them.
 
 **The gateway** rolling restart on 8.7 had no measurable impact.
 
@@ -133,7 +133,7 @@ Elasticsearch has no role in the request path of the clients, so a rolling resta
 
 ### Actual
 
-We restarted Elasticsearch on the 8.7 and the 8.10 cluster. The clients did not notice it, apart from a short spike in exporting and 1 to 2% more backpressure. The rollout took much longer than the Zeebe rollouts.
+We restarted Elasticsearch on the 8.7 and 8.10 clusters. The clients did not notice it, apart from a short spike in exporting and 1 to 2% more backpressure. The rollout took much longer than the Zeebe rollouts.
 
 ![Elasticsearch rolling restart, cluster overview](day2-es-restart-overview.png)
 
@@ -155,7 +155,7 @@ We repeated the broker restart on cluster A (8.10) with three worker setups, eac
 
 - **REST streaming:** the activations of the most affected worker dropped by about 30% without the setting and by about 5% with it.
 - **gRPC streaming:** a bigger drop without the setting, only a slight dip with it. Even without it, the impact stayed marginal compared to REST long polling.
-- **REST long polling:** the biggest drop of all runs and instability afterwards. The run with the setting looked better.
+- **REST long polling:** the biggest drop of all runs and instability afterward. The run with the setting looked better.
 
 ![REST streaming rolling restart with minReadySeconds](day3-rest-push-rolling-restart-min-ready.png)
 
@@ -167,7 +167,7 @@ Enabling REST streaming also raised the throughput by 12 to 18%, as the cluster 
 
 ### Result
 
-Streaming was less affected than long polling, and `minReadySeconds` reduced the dip for streaming. For long polling the run with the setting looked better, but the instability afterwards makes this a single, unconfirmed observation.
+Streaming was less affected than long polling, and `minReadySeconds` reduced the dip for streaming. For long polling, the run with the setting looked better, but the instability afterward makes this a single, unconfirmed observation.
 
 ## Chaos Experiment: six SM clusters, broker restarts with and without `minReadySeconds` (2026-11-25)
 
@@ -177,7 +177,7 @@ On SM we expected the same trends as on SaaS: the broker restart hurts, `minRead
 
 ### Actual
 
-We restarted the brokers of six SM clusters (8.7 and 8.10, each with REST long polling, REST streaming and gRPC streaming) in the same minute, first without `minReadySeconds`, then with `minReadySeconds=90`, and measured the completed jobs per second on the broker side. The protocol and the streaming mode were verified from the broker metrics before the restart.
+We restarted the brokers of six SM clusters (8.7 and 8.10, each with REST long polling, REST streaming, and gRPC streaming) in the same minute, first without `minReadySeconds`, then with `minReadySeconds=90`, and measured the completed jobs per second on the broker side. The protocol and the streaming mode were verified from the broker metrics before the restart.
 
 ![SM 8.7 clusters, overview of the restarts](sm-87-overview.png)
 
@@ -185,7 +185,7 @@ We restarted the brokers of six SM clusters (8.7 and 8.10, each with REST long p
 
 ![Job completions per second of the six clusters during the broker restart, without (grey) and with minReadySeconds=90 (blue)](sm-restart-comparison.png)
 
-The chart shows for each cluster how far the job completions fall below the normal rate (the dotted line, about 150 jobs per second, and about 96 for 8.7 REST streaming) and for how long, without and with `minReadySeconds`. The dashed line marks the start of the restart, and values above the dotted line are the catch-up of jobs that piled up. The values are the broker side job completions per second from Prometheus, taken once per minute. The x axis counts minutes from the start of the restart.
+The chart shows, for each cluster, how far the job completions fall below the normal rate (the dotted line, about 150 jobs per second, and about 96 for 8.7 REST streaming) and for how long, without and with `minReadySeconds`. The dashed line marks the start of the restart, and values above the dotted line are the catch-up of jobs that piled up. The values are the broker-side job completions per second from Prometheus, taken once per minute. The x-axis counts minutes from the start of the restart.
 
 | Cluster | Round 1, no `minReadySeconds` | Round 2, `minReadySeconds=90` |
 | --- | --- | --- |
@@ -198,9 +198,9 @@ The chart shows for each cluster how far the job completions fall below the norm
 
 ### Result
 
-- **`minReadySeconds=90` spaces the pod restarts.** On 8.7 and on 8.10 gRPC the single dip of 2 to 3 minutes became one dip of about 1 minute per pod. The rollout takes longer, about 4 minutes on 8.7 and 5.5 minutes on 8.10 between the first and the last pod.
+- **`minReadySeconds=90` spaces the pod restarts.** On 8.7 and on 8.10, gRPC's single dip of 2 to 3 minutes became one dip of about 1 minute per pod. The rollout takes longer, about 4 minutes on 8.7 and 5.5 minutes on 8.10 between the first and the last pod.
 - **gRPC streaming had the smallest impact on both versions.**
-- **8.10 REST had a multi-minute impact in both rounds.** With long polling the workers activated no job for 6 minutes, although two of three brokers were up. With streaming the brokers kept completing, but the workers lost the most work of all clusters: the pending completions overflowed, and about 16k completion trackings were dropped and about 12k jobs timed out (worker metrics).
+- **8.10 REST had a multi-minute impact in both rounds.** With long polling, the workers activated no job for 6 minutes, although two of three brokers were up. With streaming, the brokers kept completing, but the workers lost the most work of all clusters: the pending completions overflowed, and about 16k completion trackings were dropped and about 12k jobs timed out (worker metrics).
 
 _Caveats:_
 
@@ -225,15 +225,15 @@ In addition, we recommended the use of `spec.minReadySeconds` on the broker Stat
 
 Many problems were visible only in the client logs:
 
-- The 8.7 clients logged `429`, request limit and `500` and `503` errors, but our client metrics showed none of them, because neither the client SDK nor the 8.7 load tester exposes them. See the [issue about observability in the clients](https://github.com/camunda/camunda/issues/64528).
+- The 8.7 clients logged `429` request limit and `500` and `503` errors, but our client metrics showed none of them, because neither the client SDK nor the 8.7 load tester exposes them. See the [issue about observability in the clients](https://github.com/camunda/camunda/issues/64528).
 - Clients with long polling log warnings, for example about backpressure, regularly. This noise makes it hard to see which errors matter.
-- The 8.10 load tester has worker metrics (completions and message publications by outcome, pending and dropped completion trackings). They showed the overflow on 8.10 REST streaming, which the broker metrics do not show.
+- The 8.10 load tester has worker metrics (completions and message publications by outcome, pending and dropped completion tracking). They showed the overflow on 8.10 REST streaming, which the broker metrics do not show.
 
 ## Next steps and recommendations
 
 - Set `spec.minReadySeconds` on the broker StatefulSets to reduce the impact of a rolling update. We roll it out in SaaS and look into whether it can apply to version updates as well. 90 seconds is a starting point that can likely be tuned.
 - Use job streaming instead of long polling where possible. The restarts disrupted it less. See also the [previous post](https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load).
-- Reduce the impact of broker restarts and leadership changes, including the time leader changes and broker bootstraps take. This is where we pay the actual price, see the [issue about leader elections during planned broker restarts](https://github.com/camunda/camunda/issues/70758).
+- Reduce the impact of broker restarts and leadership changes, including the time leader changes and broker bootstraps take. This is where we pay the actual price; see the [issue about leader elections during planned broker restarts](https://github.com/camunda/camunda/issues/70758).
 - Make the client errors clearer and improve the observability of the clients ([issue](https://github.com/camunda/camunda/issues/64528)). The errors look serious but may not be that problematic.
 - Check whether a standalone gateway with 8.10 changes the result.
 - Check whether an ingress in front of the SM cluster changes the result.
