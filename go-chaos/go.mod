@@ -12,7 +12,7 @@ require (
 	github.com/testcontainers/testcontainers-go v0.45.0
 	golang.org/x/exp v0.0.0-20261206190424-7640f1e0f9bf
 	golang.org/x/mod v0.43.0
-	google.golang.org/grpc v1.85.0
+	google.golang.org/grpc v1.85.1
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
 	k8s.io/client-go v0.37.4
