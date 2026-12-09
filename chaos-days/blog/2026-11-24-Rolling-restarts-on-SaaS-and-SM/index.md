@@ -28,6 +28,7 @@ All results are single runs on shared benchmark clusters, so read them as trends
 ## Setup
 
 - **Load:** the `realistic` scenario (bank dispute handling, six job types), one root-level process instance, and about 150 job activations per second. The dashboards count the child instances as well, so they show about 51 process instances per second.
+- **Client variants:** REST long polling, gRPC long polling and gRPC streaming are what the names say. "REST streaming" is a hybrid: the Java client is set to prefer REST and has job streaming enabled, so it receives the jobs over a gRPC stream and uses REST for the other requests, such as completing the jobs.
 - **SM:** clusters with 3 brokers and 3 partitions, 8.7 with a standalone gateway (two replicas) and 8.10 with an embedded gateway. The clients connect directly to the Kubernetes Service, with no ingress.
 - **SaaS:** cluster A with 8.10 and cluster B with 8.7, both G3-M. SaaS runs the gateways as a separate Deployment.
 - **Restarts:** `kubectl rollout restart` for the gateways, the broker StatefulSet, and Elasticsearch, and `kubectl delete pod` for forced gateway restarts. 
@@ -200,13 +201,13 @@ The chart shows, for each cluster, how far the job completions fall below the no
 
 - **`minReadySeconds=90` spaces the pod restarts.** On 8.7 and on 8.10, gRPC's single dip of 2 to 3 minutes became one dip of about 1 minute per pod. The rollout takes longer, about 4 minutes on 8.7 and 5.5 minutes on 8.10 between the first and the last pod.
 - **gRPC streaming had the smallest impact on both versions.**
-- **8.10 REST had a multi-minute impact in both rounds.** With long polling, the workers activated no job for 6 minutes, although two of three brokers were up. With streaming, the brokers kept completing, but the workers lost the most work of all clusters: the pending completions overflowed, and about 16k completion trackings were dropped and about 12k jobs timed out (worker metrics).
+- **8.10 REST had a multi-minute impact in both rounds.** With long polling, the workers activated no job for 6 minutes, although two of three brokers were up. With streaming, the brokers kept completing, but the worker could not observe many of its completions: in round 1 the queue of pending completion requests overflowed and about 16k completion trackings were dropped (worker metric), meaning we do not know the outcome of those requests. In the same round the brokers timed out about 11.6k jobs, which is the most of the three 8.10 clusters (gRPC streaming about 0.8k, REST long polling about 24).
 
 _Caveats:_
 
 - One run per cluster and round, all six on a shared benchmark cluster. Two unrelated pod evictions disturbed one gateway (8.7, round 1) and one broker (8.10 REST long poll, round 2).
 - The 8.7 REST streaming baseline was degraded: it completed about 96 instead of 153 jobs per second, and its backlog grew. The depth for this cluster is relative to that baseline.
-- For 8.10 REST streaming, the broker side and the worker side disagree in round 2, and we did not find out why.
+- For 8.10 REST streaming, the broker side and the worker side disagree in round 2: the brokers timed out about 21k jobs, while the worker dropped only about 3k completion trackings. We did not find out why.
 
 SM 8.7 behaves like SaaS. Both have a standalone gateway. REST has the larger impact, `minReadySeconds` spreads it into shorter dips, and gRPC streaming performs best.
 
