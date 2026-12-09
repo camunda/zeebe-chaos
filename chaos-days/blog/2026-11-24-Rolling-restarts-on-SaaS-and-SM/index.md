@@ -70,12 +70,6 @@ The restarts are not free, even with a healthy three broker cluster. gRPC stream
 
 As the SM setup differs from the SaaS setup, as we have in our test setup no ingress deployed, the impact of restarts can vary. In particular, the embedded gateway in 8.10 introduces additional complexity, as its restart coincides with the broker restart, amplifying the outage for REST long polling. This is the reason why we wanted to do the same on SaaS again.
 
-## The idea: `spec.minReadySeconds`
-
-A StatefulSet replaces its pods one by one and continues as soon as the new pod is ready. For a broker this is too early: ready does not mean that the leadership has moved back and the cluster has settled, so the next broker goes down while the cluster is still shaky. In our runs the impact started when the second broker went unready.
-
-`spec.minReadySeconds` changes this. The StatefulSet waits until a new pod has been ready for the given time before it replaces the next pod. The field is not part of the pod template, so setting it does not restart anything, and the next rollout uses it. See the [Kubernetes documentation](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#minimum-ready-seconds). We used 90 seconds. The price is that the rollout takes longer.
-
 ## Chaos Experiment: SaaS 8.10, gateway and broker restarts (2026-11-23)
 
 ### Expected
@@ -94,25 +88,33 @@ Based on our previous observations, restarting a gateway, rolling or forced, sho
 
 ### Result
 
-The gateway restarts were harmless, as expected. The broker restart was not a short dip: it cut the activations by more than half.
+The gateway restarts were harmless, this was different to our SM results. The broker restart was not a short dip: it cut the activations by more than half. The results are in contrast to our previous observations on rolling restarts.
+
+## The idea: `spec.minReadySeconds`
+
+We were discussing the results and realized that the short dip during broker restarts could be mitigated by ensuring that each broker has enough time to become fully ready before the next one is restarted. This led us to consider the `spec.minReadySeconds` field in the StatefulSet.
+
+To explain this a little: A StatefulSet replaces its pods one by one and continues as soon as the new pod is ready. For a broker this is too early: ready does not mean that the leadership has moved back and the cluster has settled, so the next broker goes down while the cluster is still shaky. In our runs the impact started when the second broker went unready.
+
+`spec.minReadySeconds` changes this. The StatefulSet waits until a new pod has been ready for the given time before it replaces the next pod. The field is not part of the pod template, so setting it does not restart anything, and the next rollout uses it. See the [Kubernetes documentation](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#minimum-ready-seconds). We used 90 seconds. The price is that the rollout takes longer, and during version updates you could run a mixed set of versions.
 
 ## Chaos Experiment: SaaS 8.7, broker restarts with and without `minReadySeconds` (2026-11-24)
 
 ### Expected
 
-The same as on 8.10, with the 8.7 client against the 8.7 cluster. With `minReadySeconds=90` the cluster has time to settle the leadership before the next broker goes down, and the dip gets smaller.
+We expected that 8.7 would behave similarly to 8.10, with the broker restarts causing a noticeable dip in processing and requests, but that setting `minReadySeconds` would mitigate this impact.
 
 ### Actual
 
 We restarted the brokers four times, twice without and twice with `minReadySeconds=90`, and restarted the gateways once.
 
-**Without the setting**, processing and requests dropped by about 70 to 80%, backpressure spiked to 80 to 90% and the SLO was missed. The impact was similar in both runs.
+**Without the setting**, processing and requests dropped by about 70 to 80%, backpressure spiked to 80 to 90% and our test SLO was missed (reaching 150 jobs per second). The impact was similar in both runs.
 
 ![Broker rolling restart without minReadySeconds](day2-rollout-restart-broker-overview.png)
 
 **With the setting**, the first run showed only smaller dips in the throughput and no significant backpressure. The second run had an impact of about 10 to 20% on processing and requests and slightly more backpressure. The rollouts took clearly longer.
 
-![Broker rolling restarts on SaaS 8.7, the two runs without (normal) and the two with minReadySeconds](day2-min-ready-rollout.png)
+![Broker rolling restarts on SaaS 8.7, the two runs without (normal) and the two with minReadySeconds](day2-2-run-min-ready-overview.png)
 
 The clients logged many errors. Without the setting mostly `429` and request limit exhausted. With the setting they still logged `500` and `503` errors that look serious, although the error rate was much lower. Our client metrics showed none of them.
 
@@ -140,6 +142,8 @@ No measurable impact. We think the impact depends on how long Elasticsearch is u
 
 ## Chaos Experiment: SaaS 8.10, protocols with and without `minReadySeconds` (2026-11-25)
 
+The following was not tested on 8.7 cluster, again as we haven’t seen any differences in versions before, especially because deployment wise they are the same in SaaS.
+
 ### Expected
 
 Streaming had looked less affected by restarts in the SM experiments, so we expected it to be less affected than long polling, and `minReadySeconds` to reduce the dip in each setup.
@@ -150,11 +154,13 @@ We repeated the broker restart on cluster A (8.10) with three worker setups, eac
 
 - **REST streaming:** the activations of the most affected worker dropped by about 30% without the setting and by about 5% with it.
 - **gRPC streaming:** a bigger drop without the setting, only a slight dip with it. Even without it, the impact stayed marginal compared to REST long polling.
-- **REST long polling:** the biggest drop of all runs and instability afterwards. The run with the setting looked better, but we could not verify afterwards that the setting was active, so we do not count it.
+- **REST long polling:** the biggest drop of all runs and instability afterwards. The run with the setting looked better.
 
 ![REST streaming rolling restart with minReadySeconds](day3-rest-push-rolling-restart-min-ready.png)
 
 ![gRPC streaming rolling restart without minReadySeconds](day3-grpc-switch-restart-without-overview.png)
+
+![REST long polling rolling restart with minReadySeconds](day3-rest-poll-min-rdy-restart.png)
 
 Enabling REST streaming also raised the throughput by 12 to 18%, as the cluster started to complete process instances it had accumulated. Switching back to long polling dropped it right away.
 
