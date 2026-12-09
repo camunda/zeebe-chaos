@@ -65,11 +65,11 @@ load-tester:
 | gRPC long poll | `CAMUNDA_CLIENT_WORKER_DEFAULTS_STREAM_ENABLED=false` |
 | gRPC streaming | none (the load tester default) |
 
-Each combination of idle worker count, job type layout, and protocol is one "arm" or "axis" of the experiment, run in its own namespace. 
+Each combination of idle worker count, job type layout, and protocol is one "arm" of the experiment, run in its own namespace.
 
 We ran three sets of experiments:
 
-1. ** 10-second long poll timeout** (Java client default): baselines for the three protocols, 10, 50, and 200 idle workers, same and different job types, plus 1000 idle workers on REST.
+1. **10-second long poll timeout** (Java client default): baselines for the three protocols, selected combinations of 10, 50, and 200 idle workers on same and different job types, plus 1000 idle workers on REST.
 2. **1 second timeout** (`CAMUNDA_CLIENT_WORKER_DEFAULTS_REQUEST_TIMEOUT=PT1S`) to raise the request rate tenfold: baselines and 200 idle workers.
 3. **Reproduction:** 400 idle workers on one job type, 1 second timeout, 2 CPU gateway, once per protocol. We wanted a high polling rate that a larger gateway still has to handle.
 
@@ -108,18 +108,18 @@ Results from our experiments with different numbers of idle workers and long pol
 
 _In the baselines, the brokers see about 4 commands per gateway request, not 3. We did not analyze this. Our unverified guess is that the long polls of the real workers are retried when new jobs arrive._
 
-### Up to 200 idle workers: no visible effect
+### Up to 200 idle workers: no effect on throughput
 
 The following table shows 30-minute averages for different configurations of idle workers.
 
 
-| Arm | Idle workers | Timeout | Gateway requests/s | ACTIVATE commands/s | Broker CPU (cores) | Gateway CPU (cores) | Job activation p99 | PI execution p99 |
+| Arm | Idle workers | Timeout | Gateway requests/s | ACTIVATE commands/s | Broker CPU (cores, 3 pods) | Gateway CPU (cores, 2 pods) | Job activation p99 | PI execution p99 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Baseline REST | 0 | 10 s | 12.8 | 53.9 | 2.46 | 0.46 | 0.68 s | 3.73 s |
 | REST, different types | 10 | 10 s | 13.7 | 56.5 | 2.78 | 0.48 | 0.69 s | 3.73 s |
 | REST, different types | 50 | 10 s | 17.6 | 68.4 | 2.65 | 0.47 | 0.67 s | 3.72 s |
 | REST, same type | 50 | 10 s | 17.7 | 68.8 | 2.47 | 0.44 | 0.66 s | 3.73 s |
-| REST, different types | 200 | 10 s | *32.3* | *112.2* | *2.92* | *0.55* | *0.74 s* | *3.94 s* |
+| REST, different types | 200 | 10 s | 32.3 | 112.2 | 2.92 | 0.55 | 0.74 s | 3.94 s |
 | Baseline gRPC long poll | 0 | 10 s | 12.6 | 53.8 | 2.27 | 0.17 | 0.61 s | 3.72 s |
 | gRPC long poll, different types | 200 | 10 s | 32.3 | 113.8 | 2.57 | 0.17 | 0.64 s | 3.73 s |
 | Baseline gRPC streaming | 0 | 10 s | 0.8 | 4.4 | 2.41 | 0.13 | 0.08 s | 1.77 s |
@@ -138,7 +138,7 @@ All arms completed 51 PI/s (the cluster's target) and dropped practically no req
 
 ### Too many REST long polls crash a small gateway
 
-In our load test, we had a smaller gateway configured than the one we use in production-like environments (like our SaaS Env).
+In our load test, we had a smaller gateway configured than the one we use in production-like environments (like our SaaS environments).
 
 With the following configurations, the small gateway could not handle the load:
 
@@ -151,11 +151,11 @@ Both arms would send about 100 to 200 requests per second to a 450m CPU, 1 GiB g
 
 Based on our previous math: 400 idle workers at 1 second should produce about 400 gateway requests and about 1,200 broker commands per second.
 
-The following table shows the last 15 minutes of each run. No arm had a gateway restart in this window. The 400 worker arms ran on the 2 CPU gateway, the two baselines on the small 450m CPU gateway. All arms completed 51 PI/s.
+The following table shows the last 15 minutes of each run. No arm had a gateway restart in this window. The 400 worker arms ran on the 2 CPU gateway, the 200 worker arm and the two baselines on the small 450m CPU gateway. CPU values are sums over all three brokers and both gateways. All arms completed 51 PI/s.
 
 ![comparison](compare-latencies.png)
 
-| Arm | Idle workers | Timeout | Gateway requests/s | ACTIVATE commands/s | Broker CPU (cores) | Gateway CPU (cores) | Job activation p99 | PI execution p99 |
+| Arm | Idle workers | Timeout | Gateway requests/s | ACTIVATE commands/s | Broker CPU (cores, 3 pods) | Gateway CPU (cores, 2 pods) | Job activation p99 | PI execution p99 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Baseline REST | 0 | 1 s | 13.2 | 52.7 | 2.27 | 0.43 | 12.9 s (outlier) | 21.9 s (outlier) |
 | Baseline gRPC long poll | 0 | 1 s | 12.7 | 53.6 | 2.48 | 0.13 | 0.64 s | 3.73 s |
@@ -167,16 +167,16 @@ The following table shows the last 15 minutes of each run. No arm had a gateway 
 
 ![CPU throttling and usage for 400 idle workers, REST polling (left) and gRPC streaming (right)](resources-comparison.png)
 
-The Grafana CPU panels of the same runs show it too: REST polling (left) keeps the brokers at about 1.7 to 2.2 cores and the gateways at about 0.5 each at the end of the run, streaming (right) at about 0.8 to 1.1 cores and 0.07 for the gateway. The short 100% CPU throttling peaks of the idle worker pods are their start-up.
+The Grafana CPU panels of the same runs show it too: REST polling (left) keeps each broker at about 1.7 to 2.2 cores and each gateway at about 0.5 at the end of the run, streaming (right) at about 0.8 to 1.1 cores per broker and 0.07 for the gateway. The short 100% CPU throttling peaks of the idle worker pods are their start-up.
 
 ![Broker CPU, gateway CPU and job activation p99 with 400 idle workers per protocol](idle-workers-cost.png)
 
 - **The prediction holds, minus the poll interval and roundtrip:** about 340 gateway requests and about 1,030 broker commands per second.
-- **For each extra command, we have two record writes.** This is because we write, per command, also an event for confirmation. About 325 extra commands per partition per second, in turn, caused about 640 to 660 extra records per second per partition, 28 to 29% more than the baseline of about 2,295. For REST and gRPC polling, that is about 1,950 extra records per second over three partitions; for streaming, only about 90.
+- **For each extra command, we have two record writes.** This is because we also write an event for each command as confirmation. About 325 extra commands per partition per second, in turn, caused about 640 to 660 extra records per second per partition, 28 to 29% more than the baseline of about 2,295. For REST and gRPC polling, that is about 1,950 extra records per second over three partitions; for streaming, none to speak of (2,326 against 2,295 records per partition and second at baseline).
 - **CPU:** The brokers used 4.6 (gRPC) to 5.7 (REST) cores against about 2.3 to 2.5 at baseline. The gateways used about 1 core on REST, 0.4 on gRPC polling, and 0.17 on streaming.
 - **Latency and drops:** REST was the only arm with a visible effect, with about 2 dropped requests per second (job activation p99 2.2 s). gRPC polling stayed at the baseline latency.
 - **Still no throughput loss:** all arms held 51 PI/s. Our cluster has plenty of headroom. On a cluster near its limit, or where one broker leads more than one partition, the extra records and CPU could matter. We did not test this.
-- **The REST baseline with 1 s timeout is an outlier.** Its p99 comes from short stalls of a few minutes, not from steady behavior; outside of them it matches the gRPC baseline. The arm has no idle workers, so idle polling is not the cause. We did not find the cause.
+- **The REST baseline with 1 s timeout is an outlier.** Its p99 comes from stalls of a few minutes, not from steady behavior; outside of them it matches the gRPC baseline. The arm has no idle workers, so idle polling is not the cause. We did not find the cause.
 
 
 ## Conclusion
@@ -196,7 +196,7 @@ In detail:
 
 ## Next steps
 
-- We have documented this as recommendation in our [REST or gRPC documentation](https://docs.camunda.io/docs/apis-tools/choose-between-rest-and-grpc/#streaming-or-polling): **use job streaming.** It removes the polling load and has the best latency.
+- We documented this as a recommendation in our [REST or gRPC documentation](https://docs.camunda.io/docs/apis-tools/choose-between-rest-and-grpc/#streaming-or-polling): **use job streaming.** It removes the polling load and has the best latency.
 - **Avoid workers that poll without work,** for example, one deployment or many replicas per rarely used job type. Using the same job type does not help; every worker polls on its own.
 - **Reduce the polling rate where streaming is not possible:** keep or raise the long poll request timeout, and run fewer worker instances.
 - **Size the gateway for the number of polling workers,** especially with REST. Expect about N / timeout gateway requests per second, multiplied by the partition count on the brokers.
