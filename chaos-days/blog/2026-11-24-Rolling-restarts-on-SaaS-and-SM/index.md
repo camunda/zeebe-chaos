@@ -112,7 +112,7 @@ We restarted the brokers four times, twice without and twice with `minReadySecon
 
 **With the setting**, the first run showed only smaller dips in the throughput and no significant backpressure. The second run had an impact of about 10 to 20% on processing and requests and slightly more backpressure. The rollouts took clearly longer.
 
-![Broker rolling restart with minReadySeconds](day2-min-ready-rollout.png)
+![Broker rolling restarts on SaaS 8.7, the two runs without (normal) and the two with minReadySeconds](day2-min-ready-rollout.png)
 
 The clients logged many errors. Without the setting mostly `429` and request limit exhausted. With the setting they still logged `500` and `503` errors that look serious, although the error rate was much lower. Our client metrics showed none of them.
 
