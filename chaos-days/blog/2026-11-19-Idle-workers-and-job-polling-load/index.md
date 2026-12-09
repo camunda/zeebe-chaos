@@ -132,7 +132,7 @@ All arms completed 51 PI/s (the cluster's target) and dropped practically no req
 - **The math holds:** about +1 request per second with 10 idle workers, +5 with 50, +20 with 200.
 - **Every extra request costs three broker commands.** Per idle request, the brokers get 3.0 more `ACTIVATE` commands (50 idle workers: +4.8 requests, +14.5 commands; 200 idle workers: +19.5 requests, +58 commands). That is the partition count.
 - **Same and different job types behave the same** at 50 idle workers: 17.6 against 17.7 requests, 68.4 against 68.8 commands, similar CPU and latency. The gateway does not seem to aggregate idle requests per job type.
-- **Latency is increasing.** **Latency barely moves.** Only REST at 200 idle workers shows a slight increase. gRPC long polling stays flat.
+- **Latency barely moves.** Only REST at 200 idle workers shows a slight increase. gRPC long polling stays flat.
 - **REST costs the gateway more than gRPC** for the same request rate: 0.55 cores on REST against 0.17 on gRPC at about 32 requests per second.
 - **Streaming has almost no polling load** (only for backlog draining) and is faster: job activation p99 is roughly 6 to 8 times lower and PI execution p99 about 2 times lower.
 
