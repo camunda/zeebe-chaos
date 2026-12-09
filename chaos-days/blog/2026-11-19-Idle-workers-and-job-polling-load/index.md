@@ -17,16 +17,9 @@ authors:
 
 Job workers that poll for job types without work are easy to end up with: one worker deployment per capability, many replicas, or job types that are rarely used. Each of them keeps sending `ActivateJobs` requests. Today Jon and I measured what such idle workers cost a cluster, whether it matters if they share a job type, and how REST long polling, gRPC long polling and gRPC job streaming compare.
 
+**TL;DR;** We found that idle workers add significant load to the cluster impacting the CPU usage, job activation and process instance execution time, and job streaming is the most efficient way to remove this overhead. REST long polling suffers the most under high idle worker counts, while gRPC long polling is better but still adds load.
+
 <!--truncate-->
-
-**TL;DR;**
-
-- **Idle workers add extra load to the cluster, exactly as the math says.** Every idle worker sends one `ActivateJobs` request per long poll timeout: N / 10 per second with the default 10 seconds long polling timeout, about N per second with 1 second timeout (a bit less in practice, see below).
-- **The brokers multiply it by the partition count.** One gateway request becomes one `JOB_BATCH ACTIVATE` command *per partition*. With three partitions, 400 idle workers at 1 second caused about 1,030 broker commands per second.
-- **Same or different job types made no difference at 50 idle workers.** The request rates match, so the gateway does not seem to aggregate idle requests per job type.
-- **No throughput loss while the gateway stayed up, but it is not free.** With 400 idle workers at 1 second the brokers used 4.6 to 5.7 cores instead of about 2.3, and REST was the only protocol with a latency impact and dropped requests (about 2 per second, which is backpressure). Our cluster ran a realistic load with plenty of headroom. On a cluster that already runs near its limit, the extra commands compete with real work, so expect more backpressure and wasted capacity. We did not test that.
-- **A small gateway can be overwhelmed by many idle workers or high request rates.** Our default load test gateway (0.45 CPU, 1 GiB) is sized for the normal load test, not for hundreds of pollers. It crash-looped with `OutOfMemoryError` on REST with 1000 idle workers (10 s) and 200 idle workers (1 s), which is about 100 to 200 requests per second. A 2 CPU, 2 GiB gateway (2 replicas) held 400 idle workers.
-- **Job streaming removes most of the overhead:** almost no extra activations or records, broker CPU close to the baseline, and the best latency. 
 
 ## Chaos Experiment
 
