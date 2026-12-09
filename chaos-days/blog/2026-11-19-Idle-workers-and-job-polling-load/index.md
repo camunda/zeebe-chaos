@@ -17,7 +17,7 @@ authors:
 
 Job workers that poll for job types without work are easy to end up with: one worker deployment per capability, many replicas, or job types that are rarely used. Each of them keeps sending `ActivateJobs` requests. Today Jon and I measured what such idle workers cost a cluster, whether it matters if they share a job type, and how REST long polling, gRPC long polling, and gRPC job streaming compare.
 
-**TL;DR:** Idle workers add load to the cluster even though they do no work: each one sends a request per long poll timeout, and every request is multiplied by the partition count on the brokers. REST long polling suffers the most (CPU, latency, and dropped requests), while gRPC long polling is already clearly cheaper but still adds load. Job streaming removes almost all of this overhead.
+**TL;DR:** Idle workers add load to the cluster even though they do no work: each one sends a request per long poll timeout, and every request is multiplied by the partition count on the brokers. On our cluster with plenty of headroom this did not reduce throughput, but it cost CPU, and REST long polling also added latency and dropped requests, while gRPC long polling is clearly cheaper and job streaming removes almost all of the overhead. A cluster closer to its limit might feel it, which we did not test.
 
 <!--truncate-->
 
