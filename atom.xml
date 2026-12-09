@@ -2,11 +2,141 @@
 <feed xmlns="http://www.w3.org/2005/Atom">
     <id>https://camunda.github.io/zeebe-chaos/</id>
     <title>Zeebe Chaos Blog</title>
-    <updated>2026-10-15T00:00:00.000Z</updated>
+    <updated>2026-11-19T00:00:00.000Z</updated>
     <generator>https://github.com/jpmonette/feed</generator>
     <link rel="alternate" href="https://camunda.github.io/zeebe-chaos/"/>
     <subtitle>Zeebe Chaos Blog</subtitle>
     <icon>https://camunda.github.io/zeebe-chaos/img/zeebe-logo.png</icon>
+    <entry>
+        <title type="html"><![CDATA[Idle job workers and job polling load]]></title>
+        <id>https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load</id>
+        <link href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load"/>
+        <updated>2026-11-19T00:00:00.000Z</updated>
+        <summary type="html"><![CDATA[Job workers that poll for job types without work are easy to end up with: one worker deployment per capability, many replicas, or job types that are rarely used. Each of them keeps sending ActivateJobs requests. Today Jon and I measured what such idle workers cost a cluster, whether it matters if they share a job type, and how REST long polling, gRPC long polling, and gRPC job streaming compare.]]></summary>
+        <content type="html"><![CDATA[<p>Job workers that poll for job types without work are easy to end up with: one worker deployment per capability, many replicas, or job types that are rarely used. Each of them keeps sending <code>ActivateJobs</code> requests. Today Jon and I measured what such idle workers cost a cluster, whether it matters if they share a job type, and how REST long polling, gRPC long polling, and gRPC job streaming compare.</p>
+<p><strong>TL;DR:</strong> Idle workers add load to the cluster even though they do no work: each one sends a request per long poll timeout, and every request is multiplied by the partition count on the brokers. On our cluster with plenty of headroom this did not reduce throughput, but it cost CPU, and REST long polling also added latency and dropped requests, while gRPC long polling is clearly cheaper and job streaming removes almost all of the overhead. A cluster closer to its limit might feel it, which we did not test.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="chaos-experiment">Chaos Experiment<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#chaos-experiment" class="hash-link" aria-label="Direct link to Chaos Experiment" title="Direct link to Chaos Experiment" translate="no">​</a></h2>
+<p>Our hypothesis from the start was that:</p>
+<ul>
+<li class="">Idle workers put more load on the system and cause a throughput drop or throttling.</li>
+<li class="">The problem is worse with different job types. Workers on the same job type might do better, because the gateway might aggregate their requests.</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="setup">Setup<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#setup" class="hash-link" aria-label="Direct link to Setup" title="Direct link to Setup" translate="no">​</a></h3>
+<div class="theme-admonition theme-admonition-note admonition_xJq3 alert alert--secondary"><div class="admonitionHeading_Gvgb"><span class="admonitionIcon_Rf37"><svg viewBox="0 0 14 16"><path fill-rule="evenodd" d="M6.3 5.69a.942.942 0 0 1-.28-.7c0-.28.09-.52.28-.7.19-.18.42-.28.7-.28.28 0 .52.09.7.28.18.19.28.42.28.7 0 .28-.09.52-.28.7a1 1 0 0 1-.7.3c-.28 0-.52-.11-.7-.3zM8 7.99c-.02-.25-.11-.48-.31-.69-.2-.19-.42-.3-.69-.31H6c-.27.02-.48.13-.69.31-.2.2-.3.44-.31.69h1v3c.02.27.11.5.31.69.2.2.42.31.69.31h1c.27 0 .48-.11.69-.31.2-.19.3-.42.31-.69H8V7.98v.01zM7 2.3c-3.14 0-5.7 2.54-5.7 5.68 0 3.14 2.56 5.7 5.7 5.7s5.7-2.55 5.7-5.7c0-3.15-2.56-5.69-5.7-5.69v.01zM7 .98c3.86 0 7 3.14 7 7s-3.14 7-7 7-7-3.12-7-7 3.14-7 7-7z"></path></svg></span>note</div><div class="admonitionContent_BuS1"><p>We used an 8.7 cluster to match and reproduce a support case.</p></div></div>
+<p>All clusters ran Camunda 8.7.45 with the <a href="https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-87" target="_blank" rel="noopener noreferrer" class="">load test setup</a> <code>stable-87</code>:</p>
+<ul>
+<li class="">3 brokers (4 CPU, 4 GiB), 3 partitions, replication factor 3.</li>
+<li class="">A standalone gateway, 2 replicas with 450m CPU and 1 GiB each (our default). Later, we increased it to 2 CPU and 2 GiB per replica.</li>
+<li class=""><em>No secondary storage</em>, because we wanted to measure the primary storage only.</li>
+<li class="">The <a href="https://github.com/camunda/camunda/blob/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/scenarios/load-tester-values-realistic-benchmark.yaml" target="_blank" rel="noopener noreferrer" class=""><code>realistic</code> scenario</a>: the starter creates 1 root process instance per second, and each root instance starts 50 child instances. The cluster therefore completes about 51 process instances per second (PI/s).</li>
+</ul>
+<p><strong>Idle workers</strong> are extra load tester deployments on job types that never get a job. Each has capacity 30 and INFO logging.</p>
+<ul>
+<li class=""><strong>Different job types:</strong> one deployment per idle worker, each with its own job type.</li>
+<li class=""><strong>Same job type:</strong> one deployment with N replicas.</li>
+</ul>
+<p>Example configuration:</p>
+<div class="language-yaml codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-yaml codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token comment" style="color:#999988;font-style:italic"># 200 workers on different job types: idle-001 ... idle-200</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain"></span><span class="token key atrule" style="color:#00a4db">load-tester</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">  </span><span class="token key atrule" style="color:#00a4db">workers</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"></span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">    </span><span class="token key atrule" style="color:#00a4db">idle-001</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token punctuation" style="color:#393A34">{</span><span class="token key atrule" style="color:#00a4db">replicas</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token number" style="color:#36acaa">1</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token key atrule" style="color:#00a4db">capacity</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> </span><span class="token number" style="color:#36acaa">30</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token key atrule" style="color:#00a4db">jobType</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> idle</span><span class="token punctuation" style="color:#393A34">-</span><span class="token plain">job</span><span class="token punctuation" style="color:#393A34">-</span><span class="token plain">type</span><span class="token punctuation" style="color:#393A34">-</span><span class="token number" style="color:#36acaa">001</span><span class="token punctuation" style="color:#393A34">,</span><span class="token plain"> </span><span class="token key atrule" style="color:#00a4db">logLevel</span><span class="token punctuation" style="color:#393A34">:</span><span class="token plain"> INFO</span><span class="token punctuation" style="color:#393A34">}</span><br></div></code></pre></div></div>
+<p><strong>Protocols</strong> were set on all workers, real and idle, with environment variables:</p>
+<table><thead><tr><th>Protocol</th><th>Environment variables</th></tr></thead><tbody><tr><td>REST long poll</td><td><code>CAMUNDA_CLIENT_PREFER_REST_OVER_GRPC=true</code>, <code>CAMUNDA_CLIENT_WORKER_DEFAULTS_STREAM_ENABLED=false</code></td></tr><tr><td>gRPC long poll</td><td><code>CAMUNDA_CLIENT_WORKER_DEFAULTS_STREAM_ENABLED=false</code></td></tr><tr><td>gRPC streaming</td><td>none (the load tester default)</td></tr></tbody></table>
+<p>Each combination of idle worker count, job type layout, and protocol is one "arm" of the experiment, run in its own namespace.</p>
+<p>We ran three sets of experiments:</p>
+<ol>
+<li class=""><strong>10-second long poll timeout</strong> (Java client default): baselines for the three protocols, selected combinations of 10, 50, and 200 idle workers on same and different job types, plus 1000 idle workers on REST.</li>
+<li class=""><strong>1 second timeout</strong> (<code>CAMUNDA_CLIENT_WORKER_DEFAULTS_REQUEST_TIMEOUT=PT1S</code>) to raise the request rate tenfold: baselines and 200 idle workers.</li>
+<li class=""><strong>Reproduction:</strong> 400 idle workers on one job type, 1 second timeout, 2 CPU gateway, once per protocol. We wanted a high polling rate that a larger gateway still has to handle.</li>
+</ol>
+<p>The idle workers of the 1000-worker arm and the 400-worker arms had to use a smaller sizing (20m CPU, 256Mi requests) to fit the pods into the cluster. Idle workers do no work, so we do not expect that to change their request rate.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="results">Results<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#results" class="hash-link" aria-label="Direct link to Results" title="Direct link to Results" translate="no">​</a></h2>
+<p>When looking at the results of 200 idle workers, we saw that these were causing around 20 more gateway requests per second than the base test.</p>
+<p><img decoding="async" loading="lazy" alt="200-polling" src="https://camunda.github.io/zeebe-chaos/assets/images/polling-load-200-worker-compared-f25eb3770a2de565ec508d2e35edcd03.png" width="3327" height="1310" class="img_ev3q"></p>
+<p><em>Why is this happening:</em></p>
+<p>An idle long poll request stays open on the gateway until the long polling timeout, then returns empty. The worker sends the next one after its poll interval (100 ms by default). So each idle worker sends about one request per <code>long polling timeout + poll interval + round trip</code>. This means, at a 10-second timeout: about N workers / 10 per second. 200 idle workers add about 20 requests per second.</p>
+<p>This fits our observation. Thinking about this, when setting the long polling timeout to 1 second, it would cause requests around N per second.
+Later, we observed that 400 idle workers produced about 340 requests per second, not 400, so one cycle took about 1.2 seconds.</p>
+<p><em>What this causes</em></p>
+<p>The gateway tries every partition before it parks a long poll request. One gateway request therefore becomes one <code>JOB_BATCH ACTIVATE</code> command per partition, and each command writes a command and an event record.</p>
+<!-- -->
+<p>Results from our experiments with different numbers of idle workers and long polling timeouts:</p>
+<p><img decoding="async" loading="lazy" alt="Gateway requests and broker commands per second for different numbers of idle workers and timeouts" src="https://camunda.github.io/zeebe-chaos/assets/images/idle-workers-activations-8684c6fce7b2174d242d3a31ffc5a860.png" width="1440" height="736" class="img_ev3q"></p>
+<p><em>Note:</em></p>
+<p><em>In the baselines, the brokers see about 4 commands per gateway request, not 3. We did not analyze this. Our unverified guess is that the long polls of the real workers are retried when new jobs arrive.</em></p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="up-to-200-idle-workers-no-effect-on-throughput">Up to 200 idle workers: no effect on throughput<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#up-to-200-idle-workers-no-effect-on-throughput" class="hash-link" aria-label="Direct link to Up to 200 idle workers: no effect on throughput" title="Direct link to Up to 200 idle workers: no effect on throughput" translate="no">​</a></h3>
+<p>The following table shows 30-minute averages for different configurations of idle workers.</p>
+<table><thead><tr><th>Arm</th><th>Idle workers</th><th>Timeout</th><th>Gateway requests/s</th><th>ACTIVATE commands/s</th><th>Broker CPU (cores, 3 pods)</th><th>Gateway CPU (cores, 2 pods)</th><th>Job activation p99</th><th>PI execution p99</th></tr></thead><tbody><tr><td>Baseline REST</td><td>0</td><td>10 s</td><td>12.8</td><td>53.9</td><td>2.46</td><td>0.46</td><td>0.68 s</td><td>3.73 s</td></tr><tr><td>REST, different types</td><td>10</td><td>10 s</td><td>13.7</td><td>56.5</td><td>2.78</td><td>0.48</td><td>0.69 s</td><td>3.73 s</td></tr><tr><td>REST, different types</td><td>50</td><td>10 s</td><td>17.6</td><td>68.4</td><td>2.65</td><td>0.47</td><td>0.67 s</td><td>3.72 s</td></tr><tr><td>REST, same type</td><td>50</td><td>10 s</td><td>17.7</td><td>68.8</td><td>2.47</td><td>0.44</td><td>0.66 s</td><td>3.73 s</td></tr><tr><td>REST, different types</td><td>200</td><td>10 s</td><td>32.3</td><td>112.2</td><td>2.92</td><td>0.55</td><td>0.74 s</td><td>3.94 s</td></tr><tr><td>Baseline gRPC long poll</td><td>0</td><td>10 s</td><td>12.6</td><td>53.8</td><td>2.27</td><td>0.17</td><td>0.61 s</td><td>3.72 s</td></tr><tr><td>gRPC long poll, different types</td><td>200</td><td>10 s</td><td>32.3</td><td>113.8</td><td>2.57</td><td>0.17</td><td>0.64 s</td><td>3.73 s</td></tr><tr><td>Baseline gRPC streaming</td><td>0</td><td>10 s</td><td>0.8</td><td>4.4</td><td>2.41</td><td>0.13</td><td>0.08 s</td><td>1.77 s</td></tr><tr><td>gRPC streaming, different types</td><td>50</td><td>10 s</td><td>1.7</td><td>7.7</td><td>2.39</td><td>0.14</td><td>0.09 s</td><td>1.77 s</td></tr><tr><td>gRPC streaming, same type</td><td>50</td><td>10 s</td><td>1.8</td><td>8.0</td><td>2.60</td><td>0.17</td><td>0.10 s</td><td>1.85 s</td></tr></tbody></table>
+<p>All arms completed 51 PI/s (the cluster's target) and dropped practically no requests.</p>
+<ul>
+<li class=""><strong>The math holds:</strong> about +1 request per second with 10 idle workers, +5 with 50, +20 with 200.</li>
+<li class=""><strong>Every extra request costs three broker commands.</strong> Per idle request, the brokers get 3.0 more <code>ACTIVATE</code> commands (50 idle workers: +4.8 requests, +14.5 commands; 200 idle workers: +19.5 requests, +58 commands). That is the partition count.</li>
+<li class=""><strong>Same and different job types behave the same</strong> at 50 idle workers: 17.6 against 17.7 requests, 68.4 against 68.8 commands, similar CPU and latency. The gateway does not seem to aggregate idle requests per job type.</li>
+<li class=""><strong>Latency barely moves.</strong> Only REST at 200 idle workers shows a slight increase. gRPC long polling stays flat.</li>
+<li class=""><strong>REST costs the gateway more than gRPC</strong> for the same request rate: 0.55 cores on REST against 0.17 on gRPC at about 32 requests per second.</li>
+<li class=""><strong>Streaming has almost no polling load</strong> (only for backlog draining) and is faster: job activation p99 is roughly 6 to 8 times lower and PI execution p99 about 2 times lower.</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="too-many-rest-long-polls-crash-a-small-gateway">Too many REST long polls crash a small gateway<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#too-many-rest-long-polls-crash-a-small-gateway" class="hash-link" aria-label="Direct link to Too many REST long polls crash a small gateway" title="Direct link to Too many REST long polls crash a small gateway" translate="no">​</a></h3>
+<p>In our load test, we had a smaller gateway configured than the one we use in production-like environments (like our SaaS environments).</p>
+<p>With the following configurations, the small gateway could not handle the load:</p>
+<ul>
+<li class=""><strong>1000 idle workers, 10 s, REST:</strong> both gateway pods died with <code>java.lang.OutOfMemoryError: Java heap space</code> and went into CrashLoopBackOff.</li>
+<li class=""><strong>200 idle workers, 1 s, REST:</strong> the same OOM and CrashLoopBackOff. We deleted the arm, so it is not in the tables. The same arm on gRPC ran without a restart.</li>
+</ul>
+<p>Both arms would send about 100 to 200 requests per second to a 450m CPU, 1 GiB gateway. We did not isolate whether the number of open long polls, the REST connections or the worker capacity of 30 drives the heap growth. We then reran a heavier arm on a larger gateway to see whether it holds.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="reproduction-with-400-idle-workers">Reproduction with 400 idle workers<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#reproduction-with-400-idle-workers" class="hash-link" aria-label="Direct link to Reproduction with 400 idle workers" title="Direct link to Reproduction with 400 idle workers" translate="no">​</a></h4>
+<p>Based on our previous math: 400 idle workers at 1 second should produce about 400 gateway requests and about 1,200 broker commands per second.</p>
+<p>The following table shows the last 15 minutes of each run. No arm had a gateway restart in this window. The 400 worker arms ran on the 2 CPU gateway, the 200 worker arm and the two baselines on the small 450m CPU gateway. CPU values are sums over all three brokers and both gateways. All arms completed 51 PI/s.</p>
+<p><img decoding="async" loading="lazy" alt="comparison" src="https://camunda.github.io/zeebe-chaos/assets/images/compare-latencies-f5836385c52255447b32ed8392bd9e03.png" width="3340" height="649" class="img_ev3q"></p>
+<table><thead><tr><th>Arm</th><th>Idle workers</th><th>Timeout</th><th>Gateway requests/s</th><th>ACTIVATE commands/s</th><th>Broker CPU (cores, 3 pods)</th><th>Gateway CPU (cores, 2 pods)</th><th>Job activation p99</th><th>PI execution p99</th></tr></thead><tbody><tr><td>Baseline REST</td><td>0</td><td>1 s</td><td>13.2</td><td>52.7</td><td>2.27</td><td>0.43</td><td>12.9 s (outlier)</td><td>21.9 s (outlier)</td></tr><tr><td>Baseline gRPC long poll</td><td>0</td><td>1 s</td><td>12.7</td><td>53.6</td><td>2.48</td><td>0.13</td><td>0.64 s</td><td>3.73 s</td></tr><tr><td>200 idle gRPC long poll, different types</td><td>200</td><td>1 s</td><td>182</td><td>562</td><td>3.77</td><td>0.28</td><td>0.68 s</td><td>3.73 s</td></tr><tr><td>400 idle REST, same type, 2 CPU gateway</td><td>400</td><td>1 s</td><td>338</td><td>1,023</td><td>5.71</td><td>1.04</td><td>2.16 s</td><td>4.39 s</td></tr><tr><td>400 idle gRPC long poll, same type, 2 CPU gateway</td><td>400</td><td>1 s</td><td>341</td><td>1,038</td><td>4.58</td><td>0.40</td><td>0.72 s</td><td>3.73 s</td></tr><tr><td>400 idle gRPC streaming, same type, 2 CPU gateway</td><td>400</td><td>1 s</td><td>7.2</td><td>21.7</td><td>2.64</td><td>0.17</td><td>0.05 s</td><td>2.11 s</td></tr></tbody></table>
+<p><img decoding="async" loading="lazy" alt="CPU throttling and usage for 400 idle workers, REST polling (left) and gRPC streaming (right)" src="https://camunda.github.io/zeebe-chaos/assets/images/resources-comparison-8955c113bd98ca0b3f93ad5435c998c1.png" width="3345" height="1180" class="img_ev3q"></p>
+<p>The Grafana CPU panels of the same runs show it too: REST polling (left) keeps each broker at about 1.7 to 2.2 cores and each gateway at about 0.5 at the end of the run, streaming (right) at about 0.8 to 1.1 cores per broker and 0.07 for the gateway. The short 100% CPU throttling peaks of the idle worker pods are their start-up.</p>
+<p><img decoding="async" loading="lazy" alt="Broker CPU, gateway CPU and job activation p99 with 400 idle workers per protocol" src="https://camunda.github.io/zeebe-chaos/assets/images/idle-workers-cost-85b541cccb05ca3eb3f23c02679a5dc1.png" width="1760" height="736" class="img_ev3q"></p>
+<ul>
+<li class=""><strong>The prediction holds, minus the poll interval and roundtrip:</strong> about 340 gateway requests and about 1,030 broker commands per second.</li>
+<li class=""><strong>For each extra command, we have two record writes.</strong> This is because we also write an event for each command as confirmation. About 325 extra commands per partition per second, in turn, caused about 640 to 660 extra records per second per partition, 28 to 29% more than the baseline of about 2,295. For REST and gRPC polling, that is about 1,950 extra records per second over three partitions; for streaming, none to speak of (2,326 against 2,295 records per partition and second at baseline).</li>
+<li class=""><strong>CPU:</strong> The brokers used 4.6 (gRPC) to 5.7 (REST) cores against about 2.3 to 2.5 at baseline. The gateways used about 1 core on REST, 0.4 on gRPC polling, and 0.17 on streaming.</li>
+<li class=""><strong>Latency and drops:</strong> REST was the only arm with a visible effect, with about 2 dropped requests per second (job activation p99 2.2 s). gRPC polling stayed at the baseline latency.</li>
+<li class=""><strong>Still no throughput loss:</strong> all arms held 51 PI/s. Our cluster has plenty of headroom. On a cluster near its limit, or where one broker leads more than one partition, the extra records and CPU could matter. We did not test this.</li>
+<li class=""><strong>The REST baseline with 1 s timeout is an outlier.</strong> Its p99 comes from stalls of a few minutes, not from steady behavior; outside of them it matches the gRPC baseline. The arm has no idle workers, so idle polling is not the cause. We did not find the cause.</li>
+</ul>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="conclusion">Conclusion<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#conclusion" class="hash-link" aria-label="Direct link to Conclusion" title="Direct link to Conclusion" translate="no">​</a></h2>
+<p>The experiments show that idle workers can significantly increase the load on both the gateway and the brokers, even if they are not performing any actual work. The impact is more pronounced with shorter long poll timeouts. It should also grow with the number of partitions, but we only tested three. Job streaming is an effective way to mitigate this overhead.</p>
+<p>In detail:</p>
+<ul>
+<li class=""><strong>Idle workers add extra load to the cluster, as the math says, minus the poll interval and round trip.</strong> Every idle worker sends one <code>ActivateJobs</code> request per long poll timeout. Formula: N workers / long polling timeout gives the requests per second.</li>
+<li class=""><strong>The broker load multiplies by the partition count.</strong> One gateway request becomes one <code>JOB_BATCH ACTIVATE</code> command <em>per partition</em>. With three partitions, we saw that 400 idle workers at 1 second caused about 1,030 broker commands per second in total, about 970 to 980 more than the baseline.</li>
+<li class=""><strong>Same or different job types made no difference at 50 idle workers.</strong> The request rates match, so the gateway does not seem to aggregate idle requests per job type.</li>
+<li class=""><strong>No throughput loss while the gateway stayed up, but it is not free.</strong> With 400 idle workers at 1 second, the brokers used 4.6 to 5.7 cores instead of about 2.3, and REST was the only protocol with a latency impact and a small amount of dropped requests. But our cluster ran a realistic load with plenty of headroom. On a cluster that already runs near its limit, the extra commands compete with real work, so expect more backpressure and wasted capacity. We did not test that.</li>
+<li class=""><strong>A small gateway can be overwhelmed by many idle workers or high request rates.</strong> Our default load test gateway (0.45 CPU, 1 GiB) is sized for the normal load test, not for hundreds of pollers. It crash-looped with <code>OutOfMemoryError</code> on REST with 1000 idle workers (10 s long polling timeout) and 200 idle workers (1 s long polling timeout), which is about 100 to 200 requests per second. A 2 CPU, 2 GiB gateway (2 replicas) held 400 idle workers.</li>
+<li class=""><strong>Job streaming removes most of the overhead:</strong> almost no extra activations or records, broker CPU close to the baseline, and the best latency.</li>
+</ul>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="next-steps">Next steps<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#next-steps" class="hash-link" aria-label="Direct link to Next steps" title="Direct link to Next steps" translate="no">​</a></h2>
+<ul>
+<li class="">We documented this as a recommendation in our <a href="https://docs.camunda.io/docs/apis-tools/choose-between-rest-and-grpc/#streaming-or-polling" target="_blank" rel="noopener noreferrer" class="">REST or gRPC documentation</a>: <strong>use job streaming.</strong> It removes the polling load and has the best latency.</li>
+<li class=""><strong>Avoid workers that poll without work,</strong> for example, one deployment or many replicas per rarely used job type. Using the same job type does not help; every worker polls on its own.</li>
+<li class=""><strong>Reduce the polling rate where streaming is not possible:</strong> keep or raise the long poll request timeout, and run fewer worker instances.</li>
+<li class=""><strong>Size the gateway for the number of polling workers,</strong> especially with REST. Expect about N / timeout gateway requests per second, multiplied by the partition count on the brokers.</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="not-covered">Not covered<a href="https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load#not-covered" class="hash-link" aria-label="Direct link to Not covered" title="Direct link to Not covered" translate="no">​</a></h3>
+<p>What we have not covered and what might be potential for next investigations include:</p>
+<ul>
+<li class="">A long-running soak, to see heap and backlog over hours.</li>
+<li class="">A mix of REST and gRPC workers on the same gateway.</li>
+<li class="">1000 idle workers on a 2 CPU, 2 GiB gateway.</li>
+<li class="">A cross-check on 8.10.</li>
+<li class="">A cluster that runs near its limit.</li>
+<li class="">An ingress or proxy between the workers and the gateway.</li>
+<li class="">The cause of the gateway heap growth under many REST long polls.</li>
+</ul>]]></content>
+        <author>
+            <name>Christopher Kujawa</name>
+            <uri>https://github.com/ChrisKujawa</uri>
+        </author>
+        <author>
+            <name>Jonathan Ballet</name>
+            <uri>https://github.com/multani</uri>
+        </author>
+        <category label="performance" term="performance"/>
+        <category label="availability" term="availability"/>
+    </entry>
     <entry>
         <title type="html"><![CDATA[Experiment with flow control]]></title>
         <id>https://camunda.github.io/zeebe-chaos/2026/10/15/Experiment-with-flow-control</id>
@@ -2124,73 +2254,6 @@ Clusters with lower load will accumulate fewer log entries per backup interval, 
 <li class=""><strong>Retention reliability</strong>: The retention mechanism functions properly, maintaining the configured rolling window and properly cleaning up expired backups</li>
 </ol>
 <p>These results confirm that operators can rely on the checkpoint scheduler to maintain continuous backup operations even with cluster-level disruptions, guaranteeing the system's ability to properly maintain the configured schedule without manual intervention.</p>]]></content>
-        <author>
-            <name>Panagiotis Goutis</name>
-            <uri>https://github.com/panagiotisgts</uri>
-        </author>
-    </entry>
-    <entry>
-        <title type="html"><![CDATA[Comparing backup stores for scheduled backups]]></title>
-        <id>https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison</id>
-        <link href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison"/>
-        <updated>2026-03-17T00:00:00.000Z</updated>
-        <summary type="html"><![CDATA[With RDBMS support added in Camunda 8.9, we needed a reliable way to back up Zeebe's primary storage. We introduced scheduled backups that allow operators to configure backup intervals. Since backup operations are processed through Zeebe's logstream like other operations, they benefit from the same consistency guarantees that the engine provides.]]></summary>
-        <content type="html"><![CDATA[<p>With RDBMS support added in Camunda 8.9, we needed a reliable way to back up Zeebe's primary storage. We introduced scheduled backups that allow operators to configure backup intervals. Since backup operations are processed through Zeebe's logstream like other operations, they benefit from the same consistency guarantees that the engine provides.</p>
-<p>Since our goal is to achieve the highest possible RPO (Recovery Point Objective) without sacrificing processing throughput, we’ve made several improvements across the supported backup stores. This experiment measures where we currently stand in practice.</p>
-<p>Within the bounds of this experiment, we compare backup-store performance across the three major cloud providers: Google Cloud Storage (GCS), AWS S3, and Azure Blob Storage.</p>
-<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="chaos-experiment">Chaos experiment<a href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison#chaos-experiment" class="hash-link" aria-label="Direct link to Chaos experiment" title="Direct link to Chaos experiment" translate="no">​</a></h2>
-<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="expected-outcomes">Expected outcomes<a href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison#expected-outcomes" class="hash-link" aria-label="Direct link to Expected outcomes" title="Direct link to Expected outcomes" translate="no">​</a></h3>
-<p>The expectations of this experiment are to:</p>
-<ul>
-<li class="">Assess how well scheduled backups meet our RPO requirements under sustained high load.</li>
-<li class="">Provide a rule of thumb for configuring the scheduler’s backup interval based on cluster usage and runtime state size.</li>
-</ul>
-<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="setup">Setup<a href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison#setup" class="hash-link" aria-label="Direct link to Setup" title="Direct link to Setup" translate="no">​</a></h3>
-<p>The experiment uses a max-throughput benchmark from our <a href="https://github.com/camunda/camunda-load-tests-helm" target="_blank" rel="noopener noreferrer" class="">Camunda load tests project</a>, running on its own Kubernetes cluster.</p>
-<p>The cluster uses a standard setup of 3 Zeebe brokers with 3 partitions and a replication factor of 3. Zeebe brokers are provisioned with 2 GiB of memory and 3 CPUs, similar to what a <a href="https://docs.camunda.io/docs/components/best-practices/architecture/sizing-your-environment/#camunda-8-saas" target="_blank" rel="noopener noreferrer" class="">base 1x cluster</a> is.</p>
-<p>The benchmark scenario is fairly simple:</p>
-<ul>
-<li class="">A single service-task process definition</li>
-<li class="">An external client creating new process instances at a rate of 300 PIs/sec, including large variables</li>
-<li class="">Three workers completing service tasks with a configured delay of 500 ms, also injecting large variables into the process instance scope</li>
-</ul>
-<p>We inject large variables to increase Zeebe’s runtime state, which increases the RocksDB snapshot size and therefore the overall required backup size.</p>
-<p>Primary storage backup size is influenced by two factors:</p>
-<ul>
-<li class="">The size of the cluster's runtime state, represented in RocksDB snapshots</li>
-<li class="">The amount of log segments still present in Zeebe's data directory</li>
-</ul>
-<p>For RDBMS installations, we highly recommend enabling continuous backups. When continuous backups are enabled, log segment compaction is bound by the latest backed up position. If backups run infrequently on a high-throughput cluster, more segments accumulate between backup runs, increasing the amount of data to upload. To estimate a cluster's segment storage, multiply the <code>atomix_segment_count</code> metric by <code>128</code> (the default segment size in MB).</p>
-<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="experiment">Experiment<a href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison#experiment" class="hash-link" aria-label="Direct link to Experiment" title="Direct link to Experiment" translate="no">​</a></h3>
-<p>To introduce scheduled backups, we configured the Zeebe brokers as follows:</p>
-<div class="language-text codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-text codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CONTINUOUS=true</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_CHECKPOINTINTERVAL=PT30S</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">CAMUNDA_DATA_PRIMARYSTORAGE_BACKUP_SCHEDULE=PT2M</span><br></div></code></pre></div></div>
-<p>See <a href="https://docs.camunda.io/docs/next/self-managed/components/orchestration-cluster/zeebe/configuration/broker-config/#camundadataprimary-storagebackup" target="_blank" rel="noopener noreferrer" class="">the documentation</a> for configuration option definitions. In short, we take a full Zeebe backup every 2 minutes and inject marker checkpoints into the log stream every 30 seconds.</p>
-<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="measurement">Measurement<a href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison#measurement" class="hash-link" aria-label="Direct link to Measurement" title="Direct link to Measurement" translate="no">​</a></h4>
-<p>We sampled results using the provided <a href="https://github.com/camunda/camunda/blob/7a24435ba60e341db9095d381ce510fa6794db5f/monitor/grafana/zeebe.json" target="_blank" rel="noopener noreferrer" class="">Grafana dashboard</a>.</p>
-<ul>
-<li class=""><strong>Backup size:</strong> Approximated via RocksDB live data size per partition (metric: <em>zeebe_rocksdb_live_estimate_live_data_size</em>).</li>
-<li class=""><strong>Backup duration:</strong> Captured via the dashboard panel <em>Take Backup Latency</em>. The expression's window was calibrated to 10 minutes (instead of 1 hour) to better capture latency in our setup. With backups taken every two minutes, the latency averages a window of roughly 5 backup executions</li>
-</ul>
-<p>_Throughout the experiment, we aimed to maintain &gt;80% cluster load while sustaining ~300 process instances per second.</p>
-<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="results">Results<a href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison#results" class="hash-link" aria-label="Direct link to Results" title="Direct link to Results" translate="no">​</a></h3>
-<p>Results were collected over an average of three benchmark runs for each backup store.</p>
-<table><thead><tr><th style="text-align:right">Size</th><th style="text-align:right">Google Cloud Storage</th><th style="text-align:right">AWS S3</th><th style="text-align:right">Azure Blob Storage</th></tr></thead><tbody><tr><td style="text-align:right">450MB</td><td style="text-align:right">8s</td><td style="text-align:right">8s</td><td style="text-align:right">24s</td></tr><tr><td style="text-align:right">660MB</td><td style="text-align:right">10s</td><td style="text-align:right">10s</td><td style="text-align:right">26s</td></tr><tr><td style="text-align:right">800MB</td><td style="text-align:right">13s</td><td style="text-align:right">11s</td><td style="text-align:right">28s</td></tr><tr><td style="text-align:right">1GB</td><td style="text-align:right">15s</td><td style="text-align:right">13s</td><td style="text-align:right">30s</td></tr><tr><td style="text-align:right">1.7GB</td><td style="text-align:right">18s</td><td style="text-align:right">18s</td><td style="text-align:right">35s</td></tr><tr><td style="text-align:right">2GB</td><td style="text-align:right">21s</td><td style="text-align:right">19s</td><td style="text-align:right">40s</td></tr><tr><td style="text-align:right">3GB</td><td style="text-align:right">25s</td><td style="text-align:right">25s</td><td style="text-align:right">50s</td></tr><tr><td style="text-align:right">4GB</td><td style="text-align:right">30s</td><td style="text-align:right">30s</td><td style="text-align:right">78s</td></tr></tbody></table>
-<p>Based on the collected data points, all backup stores behave roughly linearly with respect to runtime state size, which makes it straightforward to extrapolate expected backup latency.</p>
-<p><img decoding="async" loading="lazy" alt="snapshot-comparison" src="https://camunda.github.io/zeebe-chaos/assets/images/snapshot-comparison-e57df9660643261acbfbee4711cbc3f2.png" width="1091" height="595" class="img_ev3q"></p>
-<p>Zeebe actors distinguish between CPU-bound and I/O-bound tasks, with CPU-bound tasks taking precedence. Because our scenario sustains high CPU utilization, backup completion time is impacted. Capturing the same runtime state sizes without load can reduce backup time by up to ~50%.</p>
-<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="conclusion">Conclusion<a href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison#conclusion" class="hash-link" aria-label="Direct link to Conclusion" title="Direct link to Conclusion" translate="no">​</a></h2>
-<p>Maximizing your RPO means having backups available as close to the failure point as possible. With scheduled backups, this becomes more feasible while being backed up by the engine’s processing guarantees.</p>
-<p>Runtime state size is only one of the factors affecting backup completion time and provides a good starting reference point. During our experiments, throughput interference was minimal—dare I say barely noticeable.</p>
-<p>As a rule of thumb, the backup schedule's interval should be higher than the backup completion latency. Multiple in-flight backups can potentially hinder cluster performance. The provided Grafana dashboards make it straightforward to track these metrics and configure scheduled backups accordingly.</p>
-<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="future-work">Future work<a href="https://camunda.github.io/zeebe-chaos/2026/03/17/Backup-store-comparison#future-work" class="hash-link" aria-label="Direct link to Future work" title="Direct link to Future work" translate="no">​</a></h3>
-<p>During these experiments, we also investigated:</p>
-<ul>
-<li class="">Utilizing transparent GZIP compression for backup contents</li>
-<li class="">Pre-compressing backup contents</li>
-</ul>
-<p>These approaches yielded improvements in backup completion latency, but added overhead on the processing side, slightly reducing overall throughput. These were draft investigatory implementations for future reference.</p>
-<p>An improvement that would most likely have the largest impact in taking a backups is performing proper RocksDB incremental snapshots, since that would minimize the amount of data
-required per backup. However, this approach come with it's own problems to tackle, not being that straightforward either.</p>]]></content>
         <author>
             <name>Panagiotis Goutis</name>
             <uri>https://github.com/panagiotisgts</uri>
