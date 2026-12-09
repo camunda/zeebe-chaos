@@ -34,7 +34,7 @@ Our hypothesis from the start was that:
 We used an 8.7 cluster to match and reproduce a support case.
 :::
 
-All clusters ran Camunda 8.7.44 with the [load test setup](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-87) `stable-87`:
+All clusters ran Camunda 8.7.45 with the [load test setup](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-87) `stable-87`:
 
 - 3 brokers (4 CPU, 4 GiB), 3 partitions, replication factor 3.
 - A standalone gateway, 2 replicas with 450m CPU and 1 GiB each (our default). Later, we increased it to 2 CPU and 2 GiB per replica.
