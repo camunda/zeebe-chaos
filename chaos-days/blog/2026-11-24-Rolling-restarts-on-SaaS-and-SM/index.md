@@ -29,7 +29,7 @@ All results are single runs on shared benchmark clusters, so read them as trends
 
 - **Load:** the `realistic` scenario (bank dispute handling, six job types), one root-level process instance, and about 150 job activations per second. The dashboards count the child instances as well, so they show about 51 process instances per second.
 - **Client variants:** REST long polling, gRPC long polling and gRPC streaming are what the names say. "REST streaming" is a hybrid: the Java client is set to prefer REST and has job streaming enabled, so it receives the jobs over a gRPC stream and uses REST for the other requests, such as completing the jobs.
-- **SM:** clusters with 3 brokers and 3 partitions, 8.7 with a standalone gateway (two replicas) and 8.10 with an embedded gateway. The clients connect directly to the Kubernetes Service, with no ingress.
+- **SM:** clusters with 3 brokers and 3 partitions, 8.7 with a standalone gateway (two replicas) and 8.10 with an embedded gateway. The clients connect directly to the Kubernetes Service, with no ingress. The setups are the load test setups [`stable-87`](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-87) and [`stable-810`](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-810), which use the Helm chart defaults for the Services.
 - **SaaS:** cluster A with 8.10 and cluster B with 8.7, both G3-M. SaaS runs the gateways as a separate Deployment.
 - **Restarts:** `kubectl rollout restart` for the gateways, the broker StatefulSet, and Elasticsearch, and `kubectl delete pod` for forced gateway restarts. 
 
