@@ -182,9 +182,9 @@ We restarted the brokers of six SM clusters (8.7 and 8.10, each with REST long p
 
 ![SM 8.10 clusters, overview of the restarts](sm-810-overview.png)
 
-![Job completions per second of the six clusters during the broker restart, without (grey) and with minReadySeconds=90 (blue), in percent of the normal rate](sm-restart-comparison.png)
+![Job completions per second of the six clusters during the broker restart, without (grey) and with minReadySeconds=90 (blue)](sm-restart-comparison.png)
 
-The chart shows for each cluster how far the job completions fall below the normal rate (the dotted line at 100%) and for how long, without and with `minReadySeconds`. Values above 100% are the catch-up of jobs that piled up. The x axis counts minutes from the start of the restart.
+The chart shows for each cluster how far the job completions fall below the normal rate (the dotted line, about 150 jobs per second, and about 96 for 8.7 REST streaming) and for how long, without and with `minReadySeconds`. Values above the dotted line are the catch-up of jobs that piled up. The x axis counts minutes from the start of the restart.
 
 | Cluster | Round 1, no `minReadySeconds` | Round 2, `minReadySeconds=90` |
 | --- | --- | --- |
