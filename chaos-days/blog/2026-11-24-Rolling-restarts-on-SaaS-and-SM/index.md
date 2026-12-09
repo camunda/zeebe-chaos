@@ -15,9 +15,11 @@ authors:
 
 # Chaos Day Summary
 
-Job workers can run into connectivity, throughput and backpressure problems when the cluster restarts or updates. Over several days (2026-11-20 to 2026-11-25) we restarted gateways, brokers and Elasticsearch on Self-Managed (SM) and SaaS clusters (8.7 and 8.10) under a realistic load, with three client setups: REST long polling, gRPC long polling and gRPC job streaming. We also tested whether the StatefulSet setting `spec.minReadySeconds` softens a rolling restart of the brokers.
+In today's Chaos day we wanted to understand what the impact of rolling restarts is on clients. 
 
-**TL;DR:** Gateway restarts had no or only a marginal impact, but rolling restarts of the brokers cut the throughput sharply (up to 70 to 80% on SaaS). `spec.minReadySeconds=90` spaces the pod restarts and mostly softened the impact, and job streaming is less affected than long polling. On SM 8.10 the REST workers stalled for minutes, which we will cover in a follow-up post.
+ Job workers can run into connectivity, throughput and backpressure problems when the cluster restarts or updates. Over several days (2026-11-20 to 2026-11-25) we restarted gateways, brokers and Elasticsearch on Self-Managed (SM) and SaaS clusters (8.7 and 8.10) under a realistic load, with three client variants: REST long polling, gRPC long polling and gRPC job streaming.
+
+**TL;DR:** In SaaS clusters, Gateway restarts had no or only a marginal impact, but rolling restarts of the brokers cut the throughput sharply (up to 70 to 80%). We identified a Kubernetes setting: `spec.minReadySeconds=90` which helps here. It spaces the pod restarts and mostly softened the impact. Overall, job streaming is less affected than long polling. On self-managed clusters 8.10 the REST workers stalled for minutes, which we will cover in a follow-up post.
 
 <!--truncate-->
 
@@ -25,10 +27,14 @@ All results are single runs on shared benchmark clusters, so read them as trends
 
 ## Setup
 
-- **Load:** the `realistic` scenario (bank dispute handling, six job types), about 1 process instance per second and about 150 job activations per second. The dashboards count the child instances as well, so they show about 51 process instances per second.
+- **Load:** the `realistic` scenario (bank dispute handling, six job types), one root-level process instance and about 150 job activations per second. The dashboards count the child instances as well, so they show about 51 process instances per second.
 - **SM:** clusters with 3 brokers and 3 partitions, 8.7 with a standalone gateway (two replicas) and 8.10 with an embedded gateway. The clients connect directly to the Kubernetes Service, with no ingress.
-- **SaaS:** cluster A with 8.10 and cluster B with 8.7, both G3-M. We could not create an 8.7 cluster on day one, so that day ran on 8.10. SaaS runs the gateways as a separate Deployment.
-- **Restarts:** `kubectl rollout restart` for the gateways, the broker StatefulSet and Elasticsearch, and `kubectl delete pod` for forced gateway restarts. A rolling restart of a gateway Deployment [creates a new pod before it deletes an old one](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#creating-a-deployment), so there is always a ready gateway. With an embedded gateway, a broker restart is also a gateway restart.
+- **SaaS:** cluster A with 8.10 and cluster B with 8.7, both G3-M. SaaS runs the gateways as a separate Deployment.
+- **Restarts:** `kubectl rollout restart` for the gateways, the broker StatefulSet and Elasticsearch, and `kubectl delete pod` for forced gateway restarts. 
+
+:::note
+A rolling restart of a gateway Deployment [creates a new pod before it deletes an old one](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#creating-a-deployment), so there is always a ready gateway. With an embedded gateway, a broker restart is also a gateway restart.
+:::
 
 ## Chaos Experiment: SM, REST long polling, gRPC long polling and gRPC streaming (2026-11-20)
 
@@ -40,17 +46,17 @@ Rolling restarts of brokers and gateways cost some throughput, but only for a sh
 
 We ran six clusters, 8.7 and 8.10, each with workers on REST long polling, gRPC long polling or gRPC streaming. Every cluster had 15 minutes of steady state, then a rolling restart of the brokers (on 8.10 this includes the gateways), then 10 minutes of recovery, and on 8.7 a rolling restart of the standalone gateway.
 
-The workers in this run were built from `main`, so they used a newer client than the servers. We repeated the REST runs later with matching clients, which we cover in the follow-up post.
+The workers in this run were built from `main`, so they used a newer client than the servers. We repeated the REST runs later with matching clients, which we cover in the follow-up post (but this doesn't make any difference here).
 
-**8.10, embedded gateway.** All three setups dropped. gRPC streaming and gRPC long polling were back at the steady state after 3 to 4 minutes. REST long polling had no completions at all for about 7 minutes, up to 13 requests per second were dropped, and the catch-up took until about 8 minutes after the start.
+**8.10, embedded gateway restart.** All three setups dropped. gRPC streaming and gRPC long polling were back at the steady state after 3 to 4 minutes. REST long polling had no completions at all for about 7 minutes, up to 13 requests per second were dropped, and the catch-up took until about 8 minutes after the start.
 
 ![8.10 restart of the brokers with REST long polling, gRPC long polling and gRPC streaming](sm-810-restart.png)
 
-**8.7, brokers.** All three setups dipped and recovered within a few minutes. gRPC long polling kept fluctuating in the first run, which did not repeat.
+**8.7, brokers restart.** All three setups dipped and recovered within a few minutes. gRPC long polling kept fluctuating in the first run, which did not repeat.
 
 ![8.7 restart of the brokers with REST long polling, gRPC long polling and gRPC streaming](sm-87-broker-restart.png)
 
-**8.7, gateway.** With gRPC streaming the gateway restart was invisible. gRPC long polling stayed noisy. With REST long polling the throughput went to 0 for about 3 minutes and took about 8 minutes to recover.
+**8.7, gateway restart.** With gRPC streaming the gateway restart was invisible in the processing metrics. gRPC long polling stayed noisy. With REST long polling the throughput went to 0 for about 3 minutes and took about 8 minutes to recover.
 
 ![8.7 restart of the gateways with REST long polling, gRPC long polling and gRPC streaming](sm-87-gateway-restart.png)
 
@@ -60,7 +66,9 @@ We looked for the cause of the REST stalls. Our first hypothesis was that the RE
 
 ### Result
 
-The restarts are not free, even with a healthy three broker cluster. gRPC streaming recovered fastest and cleanest, and REST long polling was the worst setup on both versions, with a multi-minute outage when the gateway restarts. The embedded gateway of 8.10 made it deeper, since the entry point restarts together with the broker. We did not have the full explanation yet, and we also saw dips in the other setups after every broker restart. This is why we looked at how to make the broker restart itself gentler.
+The restarts are not free, even with a healthy three broker cluster. gRPC streaming recovered fastest and cleanest, and REST long polling was the worst setup on both versions, with a multi-minute outage when the gateway restarts. The embedded gateway of 8.10 made it deeper, since the entry point restarts together with the broker. We did not have the full explanation yet, and we also saw dips in the other setups after every broker restart.
+
+As the SM setup differs from the SaaS setup, as we have in our test setup no ingress deployed, the impact of restarts can vary. In particular, the embedded gateway in 8.10 introduces additional complexity, as its restart coincides with the broker restart, amplifying the outage for REST long polling. This is the reason why we wanted to do the same on SaaS again.
 
 ## The idea: `spec.minReadySeconds`
 
@@ -72,7 +80,7 @@ A StatefulSet replaces its pods one by one and continues as soon as the new pod 
 
 ### Expected
 
-Restarting a gateway, rolling or forced, causes at most a short dip, since the clients retry on the other gateway. A rolling restart of the brokers causes a short dip while the partition leaders move.
+Based on our previous observations, restarting a gateway, rolling or forced, should have an observable impact. A rolling restart of the brokers causes a short dip while the partition leaders move as well.
 
 ### Actual
 
