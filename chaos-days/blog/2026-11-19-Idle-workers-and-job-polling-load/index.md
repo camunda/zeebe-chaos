@@ -126,6 +126,7 @@ The following table shows 30-minute averages for different configurations of idl
 | gRPC streaming, different types | 50 | 10 s | 1.7 | 7.7 | 2.39 | 0.14 | 0.09 s | 1.77 s |
 | gRPC streaming, same type | 50 | 10 s | 1.8 | 8.0 | 2.60 | 0.17 | 0.10 s | 1.85 s |
 
+
 All arms completed 51 PI/s (the cluster's target) and dropped practically no requests.
 
 - **The math holds:** about +1 request per second with 10 idle workers, +5 with 50, +20 with 200.
@@ -162,6 +163,9 @@ The following table shows the last 15 minutes of each run. No arm had a gateway 
 | 400 idle REST, same type, 2 CPU gateway | 400 | 1 s | 338 | 1,023 | 5.71 | 1.04 | 2.16 s | 4.39 s |
 | 400 idle gRPC long poll, same type, 2 CPU gateway | 400 | 1 s | 341 | 1,038 | 4.58 | 0.40 | 0.72 s | 3.73 s |
 | 400 idle gRPC streaming, same type, 2 CPU gateway | 400 | 1 s | 7.2 | 21.7 | 2.64 | 0.17 | 0.05 s | 2.11 s |
+
+
+![resource-compare](resources-comparison.png)
 
 ![Broker CPU, gateway CPU and job activation p99 with 400 idle workers per protocol](idle-workers-cost.png)
 
