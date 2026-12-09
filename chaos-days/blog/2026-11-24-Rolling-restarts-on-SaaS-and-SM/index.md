@@ -19,7 +19,7 @@ In today's Chaos day we wanted to understand what the impact of rolling restarts
 
  Job workers can run into connectivity, throughput and backpressure problems when the cluster restarts or updates. Over several days (2026-11-20 to 2026-11-25) we restarted gateways, brokers and Elasticsearch on Self-Managed (SM) and SaaS clusters (8.7 and 8.10) under a realistic load, with three client variants: REST long polling, gRPC long polling and gRPC job streaming.
 
-**TL;DR:** In SaaS clusters, Gateway restarts had no or only a marginal impact, but rolling restarts of the brokers cut the throughput sharply (up to 70 to 80%). We identified a Kubernetes setting: `spec.minReadySeconds=90` which helps here. It spaces the pod restarts and mostly softened the impact. Overall, job streaming is less affected than long polling. On self-managed clusters 8.10 the REST workers stalled for minutes, which we will cover in a follow-up post.
+**TL;DR:** We tested SM and SaaS clusters, and got divergent results. In SaaS clusters, Gateway restarts had no or only a marginal impact, but rolling restarts of the brokers cut the throughput sharply (up to 70 to 80%). SM experienced significant disruptions, especially for REST long polling workers. We identified a Kubernetes setting: `spec.minReadySeconds=90` which helped us in SaaS. It spaces the pod restarts and mostly softened the impact. Overall, we observed that job streaming is less affected than long polling on such rolling restarts. On self-managed clusters 8.10 the REST workers stalled for minutes, even with this new setting, which we will cover in a follow-up post.
 
 <!--truncate-->
 
