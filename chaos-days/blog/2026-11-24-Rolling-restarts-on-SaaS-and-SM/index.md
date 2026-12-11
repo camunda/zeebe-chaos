@@ -56,7 +56,7 @@ We ran six clusters, 8.7 and 8.10, each with workers on REST long polling, gRPC 
 
 The workers in this run were built from `main`, so they used a newer client than the servers. We repeated the REST runs later with matching clients, which we cover in the follow-up post.
 
-**8.10, embedded gateway restart.** All three setups dropped. gRPC streaming and gRPC long polling were back at the steady state after 3 to 4 minutes. REST long polling had no completions at all for about 7 minutes, up to 13 requests per second were dropped, and the catch-up took until about 8 minutes after the start.
+**8.10, embedded gateway restart.** All three setups dropped. gRPC streaming and gRPC long polling were back at the steady state after 3 to 4 minutes. REST long polling had no process instance completions (PI/s) for about 7 minutes, up to 13 requests per second were dropped, and the catch-up took until about 8 minutes after the start.
 
 ![8.10 restart of the brokers with REST long polling, gRPC long polling and gRPC streaming](sm-810-restart.png)
 
@@ -64,7 +64,7 @@ The workers in this run were built from `main`, so they used a newer client than
 
 ![8.7 restart of the brokers with REST long polling, gRPC long polling and gRPC streaming](sm-87-broker-restart.png)
 
-**8.7, gateway restart.** With gRPC streaming, the gateway restart was invisible in the processing metrics. gRPC long polling stayed noisy. With REST long polling, the throughput went to 0 for about 3 minutes and took about 8 minutes to recover.
+**8.7, gateway restart.** With gRPC streaming, the gateway restart was invisible in the processing metrics. gRPC long polling stayed noisy. With REST long polling, the process instance completions (PI/s) went to 0 for about 3 minutes and took about 8 minutes to recover.
 
 ![8.7 restart of the gateways with REST long polling, gRPC long polling and gRPC streaming](sm-87-gateway-restart.png)
 
