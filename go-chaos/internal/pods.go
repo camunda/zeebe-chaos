@@ -186,10 +186,10 @@ func (c K8Client) AwaitReadinessWithTimeout(timeout time.Duration, tickTime time
 
 		return brokersAreRunning && gatewaysAreRunning, nil
 	})
-	if err != nil {
+	if wait.Interrupted(err) {
 		return fmt.Errorf("Awaited readiness of pods in namespace %v, but timed out after %v", c.GetCurrentNamespace(), timeout)
 	}
-	return nil
+	return err
 }
 
 func (c K8Client) checkIfBrokersAreRunning() (bool, error) {
@@ -241,10 +241,10 @@ func (c K8Client) AwaitPodReadiness(podName string, timeout time.Duration) error
 		LogVerbose("Pod %s is in phase %s, but not ready. Wait for some seconds", pod.Name, pod.Status.Phase)
 		return false, nil
 	})
-	if err != nil {
+	if wait.Interrupted(err) {
 		return fmt.Errorf("Pod %s is not ready with in given timeout %v", podName, timeout)
 	}
-	return nil
+	return err
 }
 
 func (c K8Client) RestartPod(podName string) error {

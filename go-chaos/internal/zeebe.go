@@ -371,10 +371,10 @@ func CreateProcessInstanceOnPartition(piCreator ProcessInstanceCreator, required
 
 		return partitionId == requiredPartition || requiredPartition == 0, nil
 	})
-	if err != nil {
+	if wait.Interrupted(err) {
 		return errors.New(fmt.Sprintf("Expected to create process instance on partition %d, but timed out after %s.", requiredPartition, timeout.String()))
 	}
-	return nil
+	return err
 }
 
 func SendCountOfCommands(commandSender ZCCommandSender, countOfInstances int32, timeout time.Duration) error {
@@ -393,10 +393,10 @@ func SendCountOfCommands(commandSender ZCCommandSender, countOfInstances int32, 
 
 		return count >= countOfInstances, nil
 	})
-	if err != nil {
+	if wait.Interrupted(err) {
 		return errors.New(fmt.Sprintf("Expected to send %d commands, but timed out after %s whereas %d commands have been sent.", countOfInstances, timeout.String(), count))
 	}
-	return nil
+	return err
 }
 
 func ExtractPartitionIdFromKey(key int64) int32 {
