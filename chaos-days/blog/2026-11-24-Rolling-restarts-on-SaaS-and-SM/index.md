@@ -30,7 +30,7 @@ Apart from the SaaS 8.7 broker restarts, which we ran twice per setting, and a f
 All experiments used the following load and client variants, on either the SM or the SaaS setup, unless an experiment says otherwise.
 
 - **Load:** the [`realistic` scenario](https://github.com/camunda/camunda/blob/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/scenarios/load-tester-values-realistic-benchmark.yaml) (bank dispute handling, six job types). The starter creates 1 root process instance per second, and each root instance starts 50 child instances. The dashboards count the child instances as well, so they show about 51 process instances per second. The workers activate about 150 jobs per second, which is a measured value, not a setting.
-- **Client variants:** REST long polling, gRPC long polling and gRPC streaming are what the names say. "REST hybrid job activation" (short: "REST hybrid") combines both: the Java client is set to prefer REST and has job streaming enabled, so it receives the jobs over a gRPC stream and uses REST for the other requests, such as completing the jobs.
+- **Client variants:** REST long polling, gRPC long polling, and gRPC streaming are what the names say. "REST hybrid job activation" (short: "REST hybrid") combines both: the Java client is set to prefer REST and has job streaming enabled, so it receives the jobs over a gRPC stream and uses REST for the other requests, such as completing the jobs.
 - **SM:** clusters with 3 brokers and 3 partitions, 8.7 with a standalone gateway (two replicas) and 8.10 with an embedded gateway. The clients connect directly to the Kubernetes Service, with no ingress. The setups are the load test setups [`stable-87`](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-87) and [`stable-810`](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-810), which use the Helm chart defaults for the Services.
 - **SaaS:** cluster A with 8.10 and cluster B with 8.7, both G3-M. SaaS runs the gateways as a separate Deployment.
 
@@ -44,7 +44,7 @@ A rolling restart of a gateway Deployment [creates a new pod before it deletes a
 
 ## Chaos Experiment: SM, REST long polling, gRPC long polling and gRPC streaming (2026-11-20)
 
-We started on Self-Managed, to see how a rolling restart of the brokers and gateways affects workers on three of the client variants.
+We started on Self-Managed to see how a rolling restart of the brokers and gateways affects workers on three of the client variants.
 
 ### Expected
 
@@ -140,7 +140,7 @@ The clients logged many errors. Without the setting, mostly `429` errors and req
 
 ## Chaos Experiment: SaaS, Elasticsearch rolling restarts (2026-11-24)
 
-Updates also roll Elasticsearch, so we checked whether the clients notice it.
+Updates also roll Elasticsearch, so we checked whether the clients noticed it.
 
 ### Expected
 
@@ -217,7 +217,7 @@ The chart shows, for each cluster, how far the job completions fall below the no
 
 - **`minReadySeconds=90` spaces the pod restarts.** On 8.7 and on 8.10, gRPC's single dip of 2 to 3 minutes became shorter dips of about 1 minute, spaced by the pod restarts (on 8.7 the dips were deeper than in round 1). The rollout takes longer, about 4 minutes on 8.7 and 5.5 minutes on 8.10 between the first and the last pod.
 - **gRPC streaming had the smallest impact on both versions,** even though its 8.7 dips were deeper with the setting.
-- **8.10 REST had a multi-minute impact in both rounds** (long polling in round 2 also had a broker pod eviction, see the caveats). With long polling, the workers activated no job for 6 minutes, although two of three brokers were up. With REST hybrid, the brokers kept completing, but the worker could not observe many of its completions: in round 1 the queue of pending completion requests overflowed and about 16k completion trackings were dropped (worker metric), meaning we do not know the outcome of those requests. In the same round the brokers timed out about 11.6k jobs, which is the most of the three 8.10 clusters (gRPC streaming about 0.8k, REST long polling about 24).
+- **8.10 REST had a multi-minute impact in both rounds** (long polling in round 2 also had a broker pod eviction, see the caveats). With long polling, the workers activated no job for 6 minutes, although two of three brokers were up. With REST hybrid, the brokers kept completing, but the worker could not observe many of its completions: in round 1 the queue of pending completion requests overflowed and about 16k completion trackings were dropped (worker metric), meaning we do not know the outcome of those requests. In the same round, the brokers timed out about 11.6k jobs, which is the most of the three 8.10 clusters (gRPC streaming about 0.8k, REST long polling about 24).
 
 _Caveats:_
 
@@ -233,7 +233,7 @@ SM 8.10 is worse, and `minReadySeconds` clearly helped only with gRPC streaming.
 
 We discussed the results internally, which led to an [epic](https://github.com/camunda/camunda/issues/70706) to mitigate the impact of rolling restarts in general.
 
-Later, the stall of SM 8.10 with REST long polling turned out to be a client bug: the Java REST client had no connect timeout. As k6 saw, the endpoint was unreachable for a while, and without the timeout the Java workers waited much longer than k6. See the follow-up post [Missing client connect timeout](https://camunda.github.io/zeebe-chaos/2026/11/26/Missing-client-connect-timeout).
+Later, the stall of SM 8.10 with REST long polling turned out to be a client bug: the Java REST client had no connect timeout. As k6 saw, the endpoint was unreachable for a while, and without the timeout, the Java workers waited much longer than k6. See the follow-up post [Missing client connect timeout](https://camunda.github.io/zeebe-chaos/2026/11/26/Missing-client-connect-timeout).
 
 In addition, we recommended the use of `spec.minReadySeconds` on the broker StatefulSets to reduce the impact of rolling updates. See the [Helm chart issue](https://github.com/camunda/camunda-platform-helm/issues/8047) for example.
 
