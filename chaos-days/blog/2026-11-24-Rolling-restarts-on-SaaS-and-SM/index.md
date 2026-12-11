@@ -80,7 +80,7 @@ Our SM test setup differs from SaaS: it has no ingress, and 8.10 embeds the gate
 
 ## Chaos Experiment: SaaS 8.10, gateway and broker restarts (2026-11-23)
 
-We restarted the gateways and the brokers of the SaaS 8.10 cluster.
+We restarted the gateways and the brokers of the SaaS 8.10 cluster, with REST long polling workers.
 
 ### Expected
 
@@ -178,7 +178,7 @@ We repeated the broker restart on cluster A (8.10) with three worker setups, eac
 
 ![REST long polling rolling restart, without and with minReadySeconds](day3-rest-poll-min-rdy-restart.png)
 
-Switching to REST hybrid also raised the throughput by 12 to 18%. Switching back to long polling dropped it right away.
+Before these runs, the cluster had used REST long polling. Switching to REST hybrid raised the throughput by 12 to 18%, as the cluster completed the process instances it had accumulated. Switching back to long polling dropped it right away.
 
 ### Result
 
