@@ -23,7 +23,7 @@ Job workers can run into connectivity, throughput, and backpressure problems whe
 
 <!--truncate-->
 
-Apart from the SaaS 8.7 broker restarts, which we ran twice per setting, and a few repeated SM runs, all results are single runs on shared benchmark clusters, so read them as trends, not as exact numbers.
+Apart from the SaaS 8.7 broker restarts, which we ran twice per setting, and the SM runs we repeated (see below), all results are single runs on shared benchmark clusters, so read them as trends, not as exact numbers.
 
 ## Setup
 
@@ -178,7 +178,7 @@ We repeated the broker restart on cluster A (8.10) with three worker setups, eac
 
 ![REST long polling rolling restart, without and with minReadySeconds](day3-rest-poll-min-rdy-restart.png)
 
-Switching to REST hybrid also raised the throughput by 12 to 18%, as the cluster started to complete process instances it had accumulated. Switching back to long polling dropped it right away.
+Switching to REST hybrid also raised the throughput by 12 to 18%. Switching back to long polling dropped it right away.
 
 ### Result
 
