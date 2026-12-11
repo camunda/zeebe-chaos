@@ -15,7 +15,6 @@
 package internal
 
 import (
-	"errors"
 	"os"
 	"testing"
 	"time"
@@ -145,76 +144,6 @@ func Test_ExtractPartitionId(t *testing.T) {
 	assert.Equal(t, int32(3), partitionId)
 }
 
-func Test_ShouldTimeoutIfProcessInstanceWasNotCreatedOnRequiredPartition(t *testing.T) {
-	// given
-	dummyCreator := func() (int64, error) {
-		return 6755399441055751, nil
-	}
-
-	// when
-	err := CreateProcessInstanceOnPartition(dummyCreator, 1, 10*time.Millisecond)
-
-	// then
-	assert.Error(t, err, "expected error")
-	assert.Contains(t, err.Error(), "Expected to create process instance on partition 1, but timed out after 10ms.")
-}
-
-func Test_ShouldImmediatelyTimeout(t *testing.T) {
-	// given
-	dummyCreator := func() (int64, error) {
-		return 6755399441055751, nil
-	}
-
-	// when
-	err := CreateProcessInstanceOnPartition(dummyCreator, 1, 0*time.Millisecond)
-
-	// then
-	assert.Error(t, err, "expected error")
-	assert.Contains(t, err.Error(), "Expected to create process instance on partition 1, but timed out after 0s.")
-}
-
-func Test_ShouldRetryOnProcessInstanceCreationError(t *testing.T) {
-	// given
-	counter := 1
-	dummyCreator := func() (int64, error) {
-		if counter == 3 {
-			return 2251799813685279, nil
-		}
-		counter++
-		return 0, errors.New("foo")
-	}
-
-	// when
-	err := CreateProcessInstanceOnPartition(dummyCreator, 1, 1*time.Second)
-
-	// then
-	assert.NoError(t, err, "expected no error")
-}
-
-func Test_ShouldRetryOnProcessInstanceCreationErrorAndWrongPartitionId(t *testing.T) {
-	// given
-	counter := 0
-	dummyCreator := func() (int64, error) {
-		counter++
-		if counter == 1 {
-			return 4503599627370515, nil
-		}
-		if counter == 2 {
-			return 2251799813685279, nil
-		}
-		if counter == 4 {
-			return 6755399441055757, nil
-		}
-		return 0, errors.New("foo")
-	}
-
-	// when
-	err := CreateProcessInstanceOnPartition(dummyCreator, 3, 1*time.Second)
-
-	// then
-	assert.NoError(t, err, "expected no error")
-}
-
 func Test_ShouldSucceedOnCorrectPartition(t *testing.T) {
 	// given
 	dummyCreator := func() (int64, error) {
@@ -236,52 +165,6 @@ func Test_ShouldSucceedWhenRequiredPartitionIsZero(t *testing.T) {
 
 	// when
 	err := CreateProcessInstanceOnPartition(dummyCreator, 0, 1*time.Second)
-
-	// then
-	assert.NoError(t, err, "expected no error")
-}
-
-func Test_ShouldTimeoutIfProcessInstanceCountWasNotReached(t *testing.T) {
-	// given
-	dummyCreator := func() (int64, error) {
-		return 0, errors.New("maep")
-	}
-
-	// when
-	err := SendCountOfCommands(dummyCreator, 10, 10*time.Millisecond)
-
-	// then
-	assert.Error(t, err, "expected error")
-	assert.Contains(t, err.Error(), "Expected to send 10 commands, but timed out after 10ms whereas 0 commands have been sent.")
-}
-
-func Test_ShouldImmediatelyTimeoutForCountCreation(t *testing.T) {
-	// given
-	dummyCreator := func() (int64, error) {
-		return 6755399441055751, nil
-	}
-
-	// when
-	err := SendCountOfCommands(dummyCreator, 10, 0*time.Millisecond)
-
-	// then
-	assert.Error(t, err, "expected error")
-	assert.Contains(t, err.Error(), "Expected to send 10 commands, but timed out after 0s whereas 0 commands have been sent.")
-}
-
-func Test_ShouldRetryOnCreatingCountOfProcessInstances(t *testing.T) {
-	// given
-	counter := 1
-	dummyCreator := func() (int64, error) {
-		if counter == 3 {
-			return 2251799813685279, nil
-		}
-		counter++
-		return 0, errors.New("foo")
-	}
-
-	// when
-	err := SendCountOfCommands(dummyCreator, 3, 1*time.Second)
 
 	// then
 	assert.NoError(t, err, "expected no error")

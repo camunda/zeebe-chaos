@@ -17,6 +17,7 @@ package internal
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	v1 "k8s.io/api/apps/v1"
@@ -73,18 +74,17 @@ func (c K8Client) ScaleZeebeCluster(replicas int) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	err = wait.PollImmediateUntilWithContext(
-		ctx,
-		1*time.Second,
-		func(ctx context.Context) (done bool, err error) {
-			scale, err := c.Clientset.AppsV1().StatefulSets(namespace).GetScale(ctx, sfs.Name, meta.GetOptions{})
-			if err != nil {
-				return false, err
-			}
-			LogInfo("Waiting for %d replicas, currently at %d ", replicas, scale.Status.Replicas)
-			return scale.Status.Replicas == int32(replicas), nil
-		},
-	)
-
+	timeout := 5 * time.Minute
+	err = wait.PollUntilContextTimeout(ctx, 1*time.Second, timeout, true, func(ctx context.Context) (bool, error) {
+		scale, err := statefulSets.GetScale(ctx, sfs.Name, meta.GetOptions{})
+		if err != nil {
+			return false, err
+		}
+		LogInfo("Waiting for %d replicas, currently at %d ", replicas, scale.Status.Replicas)
+		return scale.Status.Replicas == int32(replicas), nil
+	})
+	if wait.Interrupted(err) {
+		return initialReplicas, fmt.Errorf("stateful set %s did not reach %d replicas within %s", sfs.Name, replicas, timeout)
+	}
 	return initialReplicas, err
 }

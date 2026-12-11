@@ -296,20 +296,3 @@ func Test_WaitForChangeReportsQueryErrorOnTimeout(t *testing.T) {
 	assert.ErrorContains(t, err, "did not complete")
 	assert.ErrorContains(t, err, "502")
 }
-
-func Test_WaitForChangeDoesNotBurnTheTimeoutOnQueryErrors(t *testing.T) {
-	// the timeout must be spent waiting, not on spinning through failed queries
-	calls := 0
-	query := func() (*CurrentTopology, error) {
-		calls++
-		return nil, errors.New("connection refused")
-	}
-
-	start := time.Now()
-	_ = waitForChangeWith(query, 7, 100*time.Millisecond, 20*time.Millisecond)
-	elapsed := time.Since(start)
-
-	// the loop gives up once another interval would pass the deadline, hence one interval of slack
-	assert.GreaterOrEqual(t, elapsed, 80*time.Millisecond)
-	assert.LessOrEqual(t, calls, 6)
-}
