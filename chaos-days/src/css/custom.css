@@ -26,3 +26,14 @@
 html[data-theme='dark'] .docusaurus-highlight-code-line {
   background-color: rgba(0, 0, 0, 0.3);
 }
+
+/* Use the space on wide screens so tables stay readable. */
+@media (min-width: 1400px) {
+  :root {
+    --ifm-container-width-xl: 1800px;
+  }
+
+  .container {
+    max-width: 1800px;
+  }
+}
