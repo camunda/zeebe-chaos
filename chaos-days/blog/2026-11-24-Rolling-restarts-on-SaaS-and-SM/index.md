@@ -27,11 +27,11 @@ Apart from the SaaS 8.7 broker restarts, which we ran twice per setting, and the
 
 ## Setup
 
-All experiments used the following load and client variants, on either the SM or the SaaS setup, unless an experiment says otherwise.
+The experiments used the following load, client variants and setups. Not every experiment used every variant, each section names the ones it used.
 
 - **Load:** the [`realistic` scenario](https://github.com/camunda/camunda/blob/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/scenarios/load-tester-values-realistic-benchmark.yaml) (bank dispute handling, six job types). The starter creates 1 root process instance per second, and each root instance starts 50 child instances. The dashboards count the child instances as well, so they show about 51 process instances per second. The workers activate about 150 jobs per second, which is a measured value, not a setting.
 - **Client variants:** REST long polling, gRPC long polling, and gRPC streaming are what the names say. "REST hybrid job activation" (short: "REST hybrid") combines both: the Java client is set to prefer REST and has job streaming enabled, so it receives the jobs over a gRPC stream and uses REST for the other requests, such as completing the jobs.
-- **SM:** clusters with 3 brokers and 3 partitions, 8.7 with a standalone gateway (two replicas) and 8.10 with an embedded gateway. The clients connect directly to the Kubernetes Service, with no ingress. The setups are the load test setups [`stable-87`](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-87) and [`stable-810`](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-810), which use the Helm chart defaults for the Services.
+- **SM:** clusters with 3 brokers and 3 partitions, 8.7 with a standalone gateway (two replicas) and 8.10 with an embedded gateway. The clients connect directly to the Kubernetes Service, with no ingress. The setups are the load test setups [`stable-87`](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-87) and [`stable-810`](https://github.com/camunda/camunda/tree/27cc4beaa3f40a17b83c452c5c7acf4a6db12922/load-tests/setup/stable-810), which use the Helm chart defaults for the Services. The SM clusters ran with Elasticsearch as secondary storage, 8.7 on the release 8.7.46 and 8.10 on a build of `stable/8.10` from November 25.
 - **SaaS:** cluster A with 8.10 and cluster B with 8.7, both G3-M. SaaS runs the gateways as a separate Deployment.
 
 ## Method
@@ -223,7 +223,7 @@ _Caveats:_
 
 - One run per cluster and round, all six on a shared benchmark cluster. Two unrelated pod evictions disturbed one gateway (8.7, round 1) and one broker (8.10 REST long poll, round 2).
 - The 8.7 REST hybrid baseline was degraded: it completed about 96 instead of 153 jobs per second, and its backlog grew. The depth for this cluster is relative to that baseline.
-- For 8.10 REST hybrid, the broker side and the worker side disagree in round 2: the brokers timed out about 21k jobs, while the worker dropped only about 3k completion trackings. We did not find out why.
+- For 8.10 REST hybrid in round 2, the brokers timed out about 21k jobs, and the worker dropped about 3k completion trackings. These count different events (a broker job timeout versus a full completion queue on the worker), so we report them separately.
 
 For broker restarts, SM 8.7 behaves like SaaS. Both have a standalone gateway. REST has the larger impact, `minReadySeconds` spreads it into shorter dips, and gRPC streaming performs best.
 
