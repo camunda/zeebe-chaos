@@ -58,12 +58,29 @@ flowchart LR
 
 #### Two Kubernetes Services
 
-The Camunda Helm chart creates two kinds of Kubernetes Services:
+The Camunda Helm chart creates two kinds of Kubernetes Services for the client traffic:
 
 - **The headless Service** (`clusterIP: None`) returns the IP addresses of all pods through DNS. The client connects to the pods directly. The load tests use it because gRPC keeps one HTTP/2 connection per client, and with one stable address all clients of a pod tend to end up on a single gateway. With the pod addresses, the connections spread across the gateways.
 - **The ClusterIP Service** has one stable address, and kube-proxy forwards each new connection to a healthy pod. It balances connections, not requests, so a gRPC client still sits on one gateway pod for the lifetime of its connection. We did not check the distribution per gateway pod.
 
-In both cases, the addresses a client sees lag behind the real state of the pods. Probe intervals, event propagation in Kubernetes, and DNS caches add delay. For the first deleted gateway pod in Run B we took the timing from the Kubernetes audit log and the pod log:
+```mermaid
+flowchart LR
+    subgraph headless["Headless Service"]
+        direction LR
+        CH["Client"] -- "DNS answer:<br/>ip-1, ip-2, ip-3" --> PH1["pod 1"]
+        CH --> PH2["pod 2"]
+        CH --> PH3["pod 3"]
+    end
+    subgraph clusterip["ClusterIP Service"]
+        direction LR
+        CC["Client"] -- "DNS answer:<br/>one Service IP" --> VIP["Service IP<br/>(kube-proxy)"]
+        VIP --> PC1["pod 1"]
+        VIP --> PC2["pod 2"]
+        VIP --> PC3["pod 3"]
+    end
+```
+
+Kubernetes is eventually consistent here, and that is working as intended. When a pod is deleted, the process stops, the EndpointSlice is updated, kube-proxy rules and DNS answers follow, and clients keep whatever they resolved before. None of these steps happen at the same instant, so a client has to tolerate addresses that are already dead. For the first deleted gateway pod in Run B we took the timing from the Kubernetes audit log and the pod log:
 
 | Event | Time after the pod delete |
 | --- | --- |
@@ -71,7 +88,7 @@ In both cases, the addresses a client sees lag behind the real state of the pods
 | Gateway process stopped | 1.2 s |
 | EndpointSlice update removed the pod from the Service | 2.4 s |
 
-So the Service was about 1.2 seconds behind the process. That is fast, and it does not explain a stall of minutes by itself. It does show that the gateway stops almost at once without draining, which is what a `preStop` sleep is meant to bridge. And a client that already resolved the address does not learn about the update at all.
+The Service was about 1.2 seconds behind the process. That is fast, and it does not explain a stall of minutes by itself. It does show that the gateway stops almost at once without draining, which is what a `preStop` sleep is meant to bridge. And a client that already resolved the address does not learn about the update at all.
 
 #### Clusters
 
