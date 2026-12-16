@@ -31,9 +31,9 @@ The [results at a glance](#results-at-a-glance) show the chart of all runs. All 
 
 ## Chaos Experiment
 
-The idea of this chaos experiment was to isolate the impact of the gateway and the client on the observed stall of REST long polling workers during rolling restarts. By systematically changing one factor at a time, we aimed to identify the root cause for this drop.
+The idea of this chaos experiment was to isolate the impact of the gateway and the client on the observed stall of REST long polling workers during rolling restarts. By changing, most of the time, one factor at a time, we aimed to identify the root cause for this drop.
 
-During our experiments we restarted the gateways and brokers of SM 8.10 clusters under a realistic load and watched what the job workers did. The load was the `realistic` scenario at about 150 job completions per second. Most of the time we changed one thing per cluster: the kind of gateway, the Kubernetes Service the clients use, the `minReadySeconds` of the brokers, a `preStop` sleep on the gateways, and the client code. Each change excludes one suspect. After every restart we looked at how long the job completions per second stayed low.
+During our experiments we restarted the gateways and brokers of SM 8.10 clusters under a realistic load and watched what the job workers did. The load was the `realistic` scenario at about 150 job completions per second. We changed one thing per cluster: the kind of gateway, the Kubernetes Service the clients use, the `minReadySeconds` of the brokers, a `preStop` sleep on the gateways, and the client code. Each change excludes one suspect. After every restart we looked at how long the job completions per second stayed low.
 
 ### Setup
 
@@ -110,7 +110,7 @@ The Service was about 1.2 seconds behind the process. That is fast, and it does 
 
 ### Expected
 
-As previous experiments have shown, rolling updates of brokers cause disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. In addition, we expected that a different Kubernetes service might help as well to reduce the impact.
+As previous experiments have shown, rolling updates of brokers cause disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. In addition, we expected that a different Kubernetes service might help as well to reduce the impact. For a gateway restart alone, we expected the clients to retry on another address, so it should only cause a short dip.
 
 ### Actual
 
