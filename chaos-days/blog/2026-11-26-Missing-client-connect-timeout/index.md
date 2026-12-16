@@ -130,7 +130,11 @@ The rolling restart of the brokers is absorbed by the replication, and the job w
 
 ### Actual
 
-The chart shows the job completions per second of all nine runs: broker side solid, client side dashed. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways. The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they differ by 1 to 2 points from the tables below.
+We ran ten runs on six clusters. The [results at a glance](#results-at-a-glance) show all of them in one chart and one table. The steps after it [explain how we got there](#how-we-got-there): each run excluded one suspect, until we looked at the client.
+
+#### Results at a glance
+
+The chart shows the job completions per second of all nine runs: broker side solid, client side dashed. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways. The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they differ by 1 to 2 points from the numbers below.
 
 ![Job completions per second of all nine runs, without (top two rows) and with the 10 second connect timeout (bottom row)](restart-comparison-3col.png)
 
@@ -147,137 +151,50 @@ The chart shows the job completions per second of all nine runs: broker side sol
 | I | embedded, headless | 10 s connect timeout and brokers `minReadySeconds=90` | 22% / 30%, no stall | part of the broker restart |
 | J | embedded, headless | brokers `minReadySeconds=90` | 0 to 36/s for about 7 min | part of the broker restart |
 
-#### Run A: standalone gateway, brokers with `minReadySeconds=90`
+#### How we got there
 
-Cluster 1. Steady phase from 12:34:14, broker restart 12:44:14 to 12:49:58, gateway restart 12:59:58 to 13:02:18, end 13:12:18. Baseline about 155/s.
+We read the table as a chain of suspects that we excluded one after the other.
 
-| Phase | Broker side | Client side |
-| --- | --- | --- |
-| Broker restart, `camunda-2` (12:44:14) | low 101/s (65%) at 12:44:30, recovered by 12:45:30 | low 140/s (89%) |
-| Broker restart, `camunda-1` (12:46:48) | low 98/s (62%) at 12:47:00, recovered by 12:48:00 | low 148/s (94%) |
-| Broker restart, `camunda-0` (12:49:23) | low 61/s (39%) at 12:49:30, recovered by 12:50:00 | low 146/s (93%) |
-| Gateway restart, all three gateways | 0/s from 13:02:00 to 13:07:30 | 0/s from 13:02:00 to 13:07:30 |
+##### Step 1: Is it the broker restart? (Runs A and B)
 
-- **Broker restart:** with 90 seconds between pods each pod cost one or two samples. The client side stayed at 89% or above, so the clients saw almost nothing.
-- **Gateway restart:** the samples were at zero from 13:02:00 to 13:07:30. Counting the drop before and the ramp after, the workload was affected from 13:01:30 to 13:08:00, about 6 minutes. Then it recovered with a catch-up to about 230/s. All 8 pods were Ready the whole time, so this is not a broker problem.
+We started with the standalone gateway, so that the gateway restart is separate from the broker restart. The broker restart without `minReadySeconds` (Run B) went down to 3% on the broker side and 16% on the client side. Without the delay the next pod went down as soon as the previous one was Ready, so two brokers were likely unavailable together. We did not check the overlap in the logs. With `minReadySeconds=90` (Run A) each pod cost one or two samples, and the client side stayed at 89% or above.
 
-#### Run B: standalone gateway, plain rolling restart
+Then we restarted the three gateways. Both runs stalled for about 6 minutes, with 0 jobs per second, while all 8 pods were Ready the whole time. That was expected for Run A, because `minReadySeconds` was only set on the broker StatefulSet. So the stall is not a broker problem, and the delay between pods does not help against it.
 
-Cluster 1, `minReadySeconds` patched back to 0. Steady phase from 13:38:34, broker restart 13:48:34 to 13:51:14, gateway restart 14:01:14 to 14:03:15, end 14:13:15. Baseline about 153/s.
+##### Step 2: Is it the Service? (Run C)
 
-| Phase | Broker side | Client side |
-| --- | --- | --- |
-| Broker restart, 3 pods | 36% at 13:49:00, 52/s at 13:50:00, **low 5/s (3%) at 13:50:30**, 36/s at 13:51:00, then a catch-up to 245/s at 13:52:00 | 115/s (75%) at 13:50:00, **low 24/s (16%) at 13:50:30**, then 148/s, catch-up to 229/s |
-| Gateway restart, all three gateways | 0/s from 14:03:30 to 14:09:00, back at baseline by 14:10:30 | 0/s from 14:03:00 to 14:09:00 |
+The cluster for Run C is identical, except for a ClusterIP Service in front of the gateways. The same gateway restart cost one 30 second sample of about 6% (lowest 94% on both sides), against 6 minutes at zero with the headless Service. kube-proxy always forwards a new connection to a live pod, and the client only sees one address. So the stall comes from the pod addresses the client resolves with the headless Service.
 
-- **Broker restart:** against Run A, the lowest broker sample is 3% instead of 39%, and the lowest client sample 16% instead of 89%. Without the delay the next pod went down as soon as the previous one was Ready, so two brokers were likely unavailable together around 13:50:30. We did not check the overlap in the logs.
-- **Gateway restart:** the same 6 minute stall as in Run A. That was expected, because `minReadySeconds` was only set on the broker StatefulSet.
-- **What the starter logged at the end of the stall:** at 14:08:44, `HttpHostConnectException: Connect to http://camunda-sgw:8080 [camunda-sgw/<ip1>, camunda-sgw/<ip2>, camunda-sgw/<ip3>] failed: Connection timed out (connect failed)`. The three addresses are the gateway pods from before the restart, so DNS was not stale before the restart. These pods were deleted within about 90 seconds (14:01:15 to 14:02:33), and nothing answers on the address of a deleted pod, so the connect attempts hang instead of failing fast.
+The caveats: it is a single run, with a steady phase of only 2 minutes, and the broker restart in this run behaved differently from Run B (31% on the broker side, no dip on the client side), which we treat with care. We did not check the load distribution across the gateways, and we saw no cost of the ClusterIP Service at this load.
 
-#### Run C: ClusterIP Service
+##### Step 3: Is the gateway stopping without draining? (Run D)
 
-Cluster 2, identical to cluster 1 except for a normal ClusterIP Service (no `clusterIP: None`). The steady phase before the restart was only 2 minutes. Steady phase from 13:49:20, broker restart 13:51:20 to 13:53:47, gateway restart 14:03:47 to 14:05:41, end 14:15:41. Baseline about 150/s.
+The timing table above shows the gateway stops 1.2 seconds after the delete, without draining. So we added a `preStop` sleep of 5 seconds (`lifecycle.preStop.sleep.seconds: 5`) to the gateway container. Both rollouts stopped the workload for about 6 minutes, the one with old pods (the patch itself) and the measured one with the sleep. It keeps the old pod alive 5 seconds longer, but the clients still try the addresses of the deleted pods once they are gone.
 
-| Phase | Broker side | Client side |
-| --- | --- | --- |
-| Broker restart, 3 pods | 60/s (39%) at 13:52:00, 96/s at 13:52:30, **low 48/s (31%) at 13:53:00**, 103/s at 13:53:30, baseline at 13:54:00 | no dip, lowest 142/s |
-| Gateway restart, all three gateways | **no stall**, lowest 136/s (94%) at 14:05:00 | lowest 141/s (94%) at 14:05:00 |
+##### Step 4: What does the client do during the stall? (Runs B and E)
 
-- **Gateway restart:** the same rollout as in cluster 1 cost one 30 second sample of about 6%, against a 6 minute stall with the headless Service. kube-proxy always forwards a new connection to a live pod.
-- **Broker restart:** the broker side dipped to 31%, the client side did not dip. Run B (headless, same setting) went to 3% and 16%. With a single run and a shorter steady phase, we treat that difference with care.
-- **Client side in the chart:** the dashed line of Run C starts at about 30/s at the left edge. That is the end of the cluster start, before the 2 minute steady phase, not part of the restart. The lowest client sample during the restarts was 142/s.
-- **Cost of the ClusterIP Service:** none visible at this load, the throughput matches the headless clusters. The load distribution across the gateways we did not check.
+At the end of the stall in Run B the starter logged `HttpHostConnectException: Connect to http://camunda-sgw:8080 [camunda-sgw/<ip1>, camunda-sgw/<ip2>, camunda-sgw/<ip3>] failed: Connection timed out (connect failed)`. The three addresses are the gateway pods from before the restart, so DNS was not stale before the restart. These pods were deleted within about 90 seconds, and nothing answers on the address of a deleted pod, so the connect attempts hang instead of failing fast.
 
-#### Run D: gateways with a `preStop` sleep of 5 seconds
+In Run E we read the `/proc/net/tcp` table of the worker pod every few seconds during a gateway restart:
 
-Cluster 1. We added `lifecycle.preStop.sleep.seconds: 5` to the gateway container with `kubectl patch deploy camunda-sgw` at 15:13:06. That patch rolled the gateways once, with old pods that had no sleep (15:13:06 to 15:15:30). After a 10 minute steady phase we measured a gateway restart with pods that have the sleep, 15:26:02 to 15:27:52, and observed until 15:37:52.
+- **Before:** about 30 established connections to the gateways, none in `SYN_SENT`.
+- **15:40:20:** within seconds of the first gateway going away, the worker had no established connection to any gateway, and 5 in `SYN_SENT` to a pod that had just been deleted.
+- **Waves:** it moved on to the next old address at about 15:42:38 and 15:44:54, 136 to 138 seconds apart in our samples. That is a bit more than the 127 seconds the Linux SYN retries take (see below). With samples every few seconds we cannot say where the difference comes from.
+- **15:47:11:** 30 established connections to the new gateways. The stall lasted from about 15:40:20 to 15:47:11, close to 7 minutes.
 
-| Phase | Broker side | Client side |
-| --- | --- | --- |
-| Patch rollout, old pods without the sleep | 0/s from 15:15:30 to 15:21:00, back at baseline by 15:22:00 | 0/s from 15:15:00 to 15:21:00 |
-| Measured restart, pods with the sleep | 1/s or less from 15:28:00 to 15:34:00, back at baseline by 15:35:00 | same |
+We did not show which of the worker's 5 stuck connects was the job activation. One stuck poll is enough to stop all activations (see the root cause). The starter had 3 sockets in `SYN_SENT` to an unknown address before the restart, which we did not examine.
 
-Both rollouts stopped the workload for about 6 minutes, the sleep changed nothing for this stall. It keeps the old pod alive 5 seconds longer, but the clients still try the addresses of the deleted pods once they are gone. In the chart, Run D starts at an elevated rate, because the steady phase was still catching up on the backlog from the patch rollout.
+This moved the suspicion from the gateway to the client: it keeps trying dead addresses for minutes.
 
-#### Run E: the sockets of the worker during a gateway restart
+##### Step 5: A connect timeout in the client (Run F)
 
-Cluster 1, gateways with the `preStop` sleep. During a gateway rolling restart (15:39:41 to 15:41:27) we read the `/proc/net/tcp` table of the worker pod and the starter pod every few seconds with `kubectl exec`. We call the addresses of the three old gateway pods old-1, old-2 and old-3.
+Run F is the cluster of Run B with a client that has a connect timeout of 10 seconds (the fix we describe below). The gateway restart no longer stalled. A dip of about 2 minutes was left, with at least 52% of the baseline on the broker side and 56% on the client side, followed by a catch-up above the baseline. The broker restart in the same run was noisy: 50% on the broker side and 82% on the client side at worst. A second dip to about 70% at 16:01:00 after the restart had ended we did not examine.
 
-| Time | Worker sockets | Starter sockets |
-| --- | --- | --- |
-| 15:38 (before) | about 30 established to the gateways, none in `SYN_SENT` | 1 established, 3 in `SYN_SENT` to an address of no current gateway |
-| 15:40:20 | **5 in `SYN_SENT` to old-3**, a gateway pod that had just been deleted | up to 9 in `SYN_SENT` to old-3 at 15:40:52 |
-| 15:40:27 | 0 established to any gateway | 1 established |
-| 15:42:38 | 5 in `SYN_SENT`, now to old-2 (2) and old-1 (3), both deleted | 9 in `SYN_SENT` to the old addresses |
-| 15:44:54 | still 5 in `SYN_SENT` to the old addresses | 9 in `SYN_SENT` |
-| 15:47:11 | 30 established to the new gateways, none in `SYN_SENT` | 4, down to 0 by 15:47:38 |
+##### Step 6: The embedded gateway (Runs G to J)
 
-- **What this shows:** the worker lost all its connections within seconds of the first gateway going away. Its new connections went to the addresses of deleted pods and stayed in `SYN_SENT`. It moved on to the next old address in waves, at about 15:40:20, 15:42:38 and 15:44:54. At 15:47:11 it had 30 established connections again, so the stall lasted from about 15:40:20 to 15:47:11, close to 7 minutes.
-- **Wave spacing:** the waves are 136 to 138 seconds apart in our samples, a bit more than the 127 seconds the Linux SYN retries take (see below). With samples every few seconds we cannot say where the difference comes from.
-- **Not shown:** which of the worker's 5 stuck connects was the job activation. One stuck poll is enough to stop all activations (see below).
-- **Not examined:** the starter's 3 sockets in `SYN_SENT` to an unknown address before the restart.
+On the embedded gateway the broker restart is also the gateway restart. Without the fix (Runs G and G2, the second one with socket sampling) the workload sat at about 0 for about 6.5 minutes, with no warning or error in the starter and worker logs. The worker held connects in `SYN_SENT` to old broker addresses, one old address after the other, the same pattern as in Run E. So for clients without the fix, the embedded gateway behaves like the standalone gateway behind a headless Service.
 
-#### Run F: standalone gateway, clients with a 10 second connect timeout
-
-Cluster 3, identical to cluster 1 except for the client code: starter and worker contain the connect timeout fix, which sets a connect timeout of 10 seconds in `HttpClientFactory`. Steady phase from 15:46:19, broker restart 15:56:19 to 15:59:10, gateway restart 16:09:10 to 16:10:57, end 16:20:57. Baseline about 150/s. Same sequence as Run B.
-
-| Phase | Broker side | Client side |
-| --- | --- | --- |
-| Broker restart, 3 pods | 75/s (50%) at 15:58:00, back at baseline at 15:59:00 | lowest 119/s (82%) at 15:58:00 |
-| Gateway restart, all three gateways | **low 78/s (52%) at 16:10:30**, 116/s and 119/s at 16:11:00 and 16:11:30, baseline again at 16:12:00 | **low 84/s (56%) at 16:10:30**, 101/s at 16:11:30, baseline again at 16:12:00 |
-
-- **Gateway restart:** against Run B (same steps, 6 minutes at zero) the stall is gone. A dip of about 2 minutes is left, with at least 52% of the baseline, followed by a catch-up above the baseline.
-- **Broker restart:** noisy, 50% on the broker side and 82% on the client side at worst. A second dip to about 70% at 16:01:00 to 16:01:30, after the restart had ended, we did not examine.
-
-#### Runs G and G2: embedded gateway, clients without the fix
-
-Cluster 4 before the pin, so the worker without the fix. Steady phase from 16:33:46, broker restart 16:43:46 to 16:46:56, end 16:56:56. Baseline about 153/s.
-
-| Phase | Broker side | Client side |
-| --- | --- | --- |
-| Broker restart, 3 pods | 56/s at 16:44:30, 16/s at 16:45:00, **about 0 from 16:45:30 to 16:51:30**, 57/s at 16:52:00, then 220/s | 46/s at 16:45:00, **0 from 16:45:30 to 16:51:30** |
-
-- **Stall:** 13 samples at zero, about 6.5 minutes, with no warning or error in the starter and worker logs.
-- **Run G2** repeated the restart with socket sampling (16:59:53 to 17:03:03), with the same client. Broker side 3/s at 17:01, about 0 until 17:07, 70/s at 17:08. Client side 86/s at 17:01, 0 from 17:02 to 17:07, 115/s at 17:08. So the zero of about 6.5 minutes reproduced. The worker held connects in `SYN_SENT` to old broker addresses, one old address after the other (about 17:00:26, 17:02:42 and 17:04:54), with no established connection in between, until 17:07:09. That is the same pattern as Run E.
-
-So for clients without the fix, the embedded gateway behaves like the standalone gateway behind a headless Service: about 6 to 6.5 minutes at zero.
-
-#### Run H: embedded gateway, clients with a 10 second connect timeout
-
-Cluster 4 pinned to the fix image (jar of 3257121 bytes checked in the pod). Steady phase of 7 minutes, broker restart 17:20:49 to 17:24:56, end 17:34:56.
-
-The rate before the restart was about 170/s, above the load of about 150/s. The replacement of the worker and starter at 17:13 had stopped the workload for a moment, and the backlog was still being caught up (230 to 245/s from 17:15 to 17:19, 170/s at 17:19 to 17:20). So Run H started with a small backlog, which may influence the plateau after the restart.
-
-| Phase | Broker side | Client side |
-| --- | --- | --- |
-| Broker restart, 3 pods | 60/s at 17:21:00, 45 to 70/s until 17:24:00, **low 10/s (5%) at 17:25:00**, 48 to 134/s until 17:27:30, baseline again at 17:29:30 | 138/s at 17:21:30, **about 65 to 70/s from 17:22:00 to 17:24:00**, **low 15/s (7%) at 17:24:30 to 17:25:00**, about 70/s until 17:27:30, baseline with a catch-up spike at 17:29:00 |
-
-- **Compared with Run G:** the workload never sat at zero for minutes. It ran at about 30 to 40% for several minutes, with one short dip to 5 to 7%. The total impact lasted about 8 minutes, so it was not shorter than in Run G.
-- **Not investigated:** why the throughput stays at about 40% for minutes, and what the dip at 17:24:30 is.
-
-#### Run I: embedded gateway, connect timeout and `minReadySeconds=90`
-
-Cluster 5, clients with the fix, brokers patched to `minReadySeconds=90`. Steady phase from 16:49:37, broker restart 16:59:37 to 17:05:21, end 17:15:21. Baseline about 150/s.
-
-| Phase | Broker side | Client side |
-| --- | --- | --- |
-| Broker restart, 3 pods | low 32/s (22%) at 17:01:00, 80/s (54%) at 17:03:00, 104/s (70%) at 17:05:00, each followed by a catch-up above the baseline | low 46/s (30%) at 17:00:30, 83/s (54%) at 17:02:30, 115/s (75%) at 17:05:30 |
-
-No stall. Each pod cost one or two samples, and the throughput came back within a minute.
-
-#### Run J: embedded gateway, `minReadySeconds=90`, clients without the fix
-
-Cluster 6, from the [day before](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM) (2026-11-25, round 2). Baseline about 153/s. The flag was set, then the restart started at 13:57:28. The pods restarted at 13:57:29 (`camunda-2`), about 14:00:45 (`camunda-1`) and 14:03:15 (`camunda-0`). This run has 1 minute values:
-
-| Time | 13:47 to 13:57 (before) | 13:58 | 13:59 | 14:00 | 14:01 | 14:02 | 14:03 | 14:04 | 14:05 | 14:06 | 14:07 | 14:08 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Completed jobs/s (broker side) | 153 | 26 | 2 | 5 | 9 | 0 | 21 | 36 | 0 | 61 | 232 | 214 |
-
-- **No improvement from the flag alone:** 0 to 36 jobs per second from 13:59 to 14:05, about 7 minutes, then a catch-up to 232/s. Without the flag (round 1 of that day) the workload had no completions for about 7 minutes as well, because there were no activations at all.
-- **Confounded after 14:08:** `camunda-1` was evicted by the node taint manager at about 14:08:04 and could not be scheduled for about 1.5 minutes. Values from 14:09 on are not part of the comparison (the green line in the chart).
-- **Different setup path:** another day, another cluster, client image from `stable/8.10` whose jar we did not check.
-
-#### All four combinations on the embedded gateway
+All four combinations of the client and `minReadySeconds`:
 
 | Clients | `minReadySeconds=0` | `minReadySeconds=90` |
 | --- | --- | --- |
@@ -286,31 +203,13 @@ Cluster 6, from the [day before](https://camunda.github.io/zeebe-chaos/2026/11/2
 
 The flag spaces the pod restarts, but every restarted gateway leaves dead addresses behind, so a client without a connect timeout still sits in connect for minutes after the first pod. The timeout makes a dead address fail fast, and the flag keeps the next gateway from going down before the client has recovered. Only the two together avoided the stall in these runs.
 
-Caveats: each cell is one run (G is two), Run J ran on another day with a client built from `stable/8.10`, and Run H started with a backlog.
+Caveats:
 
-#### Rollout time
+- Each cell is one run (G is two).
+- Run J ran on another day with a client built from `stable/8.10` whose jar we did not check. From 14:08 on it is confounded, because `camunda-1` was evicted by the node taint manager and could not be scheduled for about 1.5 minutes, so we left those values out.
+- Run H started at about 170 per second with a small backlog from the replacement of the worker and starter shortly before. Why it stays at 30 to 40% for minutes we did not investigate.
 
-`minReadySeconds=90` makes the rollout wait 90 seconds after each pod is Ready before it replaces the next one. The broker restarts took:
-
-| Run | `minReadySeconds` | Broker rollout |
-| --- | --- | --- |
-| A | 90 | 5:44 |
-| I | 90 | 5:44 |
-| B | 0 | 2:40 |
-| C | 0 | 2:27 |
-| F | 0 | 2:51 |
-| G, G2 | 0 | 3:10 |
-| H | 0 | 4:07 |
-
-So the flag roughly doubles the rollout, from about 2.5 to 3 minutes to 5:44. Why Run H took 4:07 we did not examine.
-
-#### Which run was best?
-
-There is no single best run, because the runs differ in more than one setting and were not repeated:
-
-- **Gateway restart:** Run C (ClusterIP) had the smallest impact, one sample at 94%. Run F (headless, with the fix) was next with a dip to 52%.
-- **Broker restart on the standalone gateway:** Run A (`minReadySeconds=90`, no fix) had the highest client side low (89%), Run F the highest broker side low (50%).
-- **Embedded gateway:** Run I is the only run without a stall.
+The flag also costs time. It makes the rollout wait 90 seconds after each pod is Ready, so the broker rollout took 5:44 with it (Runs A and I) against about 2.5 to 3 minutes without (2:27 to 3:10 in Runs B, C, F, G and G2). Run H took 4:07, which we did not examine.
 
 ## Root cause
 
