@@ -25,7 +25,7 @@ Today Jon and I tested that hypothesis step by step, with a standalone gateway, 
 
 **TL;DR;**
 
-A rolling restart of the gateways stalled REST long polling workers for about 6 minutes, although every pod was Ready, and `minReadySeconds` did not help. The cause is a missing connect timeout in the Java REST client: a connect to the address of a deleted pod waits about 127 seconds per address, and the job worker has a single poller, so it activates nothing in the meantime. A 10 second connect timeout, which is [merged](https://github.com/camunda/camunda/pull/71224) and backported to 8.8, 8.9 and 8.10, removed the stall on the standalone gateway. On the embedded gateway only the timeout together with `minReadySeconds=90` improve the situation.
+A rolling restart of the gateways stalled REST long polling workers for about 6 minutes, although every pod was Ready, and `minReadySeconds` did not help. The cause is a missing connect timeout in the Java REST client: a connect to the address of a deleted pod waits about 127 seconds per address, and the job worker has a single poller, so it activates nothing in the meantime. A 10 second connect timeout, which is [merged](https://github.com/camunda/camunda/pull/71224) and backported to 8.8, 8.9 and 8.10, removed the stall on the standalone gateway. On the embedded gateway the timeout alone already helped, and only the timeout together with `minReadySeconds=90` avoided the large dip.
 
 The [chart and table of all runs](#results-at-a-glance) has all the numbers. All results are single runs (only the embedded gateway restart without the fix was repeated), with different steady phases and baselines. The differences between runs are indicative.
 
