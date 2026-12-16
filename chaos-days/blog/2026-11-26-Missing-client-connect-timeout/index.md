@@ -319,11 +319,14 @@ spec:
             requests: { cpu: 1000m, memory: 1Gi }
             limits: { cpu: 1000m, memory: 1Gi }
           volumeMounts:
-            # the broker ConfigMap, mounted as application.yml
+            # the broker configuration (key application.yaml), mounted as application.yml
             - { name: config, mountPath: /usr/local/camunda/config/application.yml, subPath: application.yml }
       volumes:
         - name: config
-          configMap: { name: camunda-configuration }
+          configMap:
+            name: camunda-configuration
+            items:
+              - { key: application.yaml, path: application.yml }
 ```
 
 Things to know when you copy this:
