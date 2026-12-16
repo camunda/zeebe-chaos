@@ -146,7 +146,7 @@ The cluster for Run C is identical, except for a ClusterIP Service in front of t
 During investigation and observation, we noticed that the gateway stops very quickly (1.2s) after receiving the delete signal.
 We added a `preStop` sleep of 5 seconds (`lifecycle.preStop.sleep.seconds: 5`) to the gateway container, just to explore this further.
 
-Both rollouts stopped the workload for about 6 minutes, the one with old pods (the patch itself) and the measured one with the sleep. It keeps the old pod alive 5 seconds longer.
+Both gateway rollouts stopped the workload for about 6 minutes (Run D): the first one with the old pods, which had no sleep, the second one with the 5 second sleep. The sleep keeps the old pod alive 5 seconds longer, but it did not help, because the clients still try the addresses of the deleted pods once they are gone.
 
 ##### What does the client do during the stall? (Runs B and E)
 
