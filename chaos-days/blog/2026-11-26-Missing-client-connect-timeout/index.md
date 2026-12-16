@@ -17,20 +17,15 @@ authors:
 
 In our [previous chaos days on rolling restarts](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM), Self-Managed (SM) 8.10 with REST long polling was by far the worst case. The job workers stopped for about 6 minutes during a rolling restart of the brokers, and `minReadySeconds` did not help. Our hypothesis was the embedded gateway: the clients lose all their connections when the brokers restart.
 
-Today Jon and I repeated the SM 8.10 tests with a standalone gateway, with the embedded gateway, with a ClusterIP Service, with a `preStop` sleep, and with a client fix we found along the way. The stall turned out to come from the Java client, not from the gateway.
+Today Jon and I tested that hypothesis step by step, with a standalone gateway, with the embedded gateway, with a ClusterIP Service, with a `preStop` sleep, and with a client fix we found along the way. The stall turned out to come from the Java client, not from the gateway.
 
 <!--truncate-->
 
 **TL;DR;**
 
-- **A rolling restart of the gateways stalls REST long polling workers for about 6 minutes.** This happens with a standalone gateway behind a headless Service, and with the embedded gateway, which restarts with the brokers.
-- **The cause is a missing connect timeout in the Java REST client.** A connect to the address of a deleted pod waits until the operating system gives up, about 127 seconds per address. Three dead addresses add up to about 6.3 minutes. The job worker has a single poller, so it activates nothing in the meantime.
-- **A 10 second client connect timeout removes the stall on the standalone gateway.** About 6 minutes at zero became a dip of about 2 minutes with a lowest sample of 52%. The fix is [merged](https://github.com/camunda/camunda/pull/71224).
-- **On the embedded gateway, only the timeout together with `minReadySeconds=90` avoided the stall.** Each of the two alone still left minutes of heavy impact.
-- **A ClusterIP Service avoids the stall too**, but it balances connections, not requests, so gRPC clients can stick to one gateway.
-- **A `preStop` sleep of 5 seconds on the gateway pods did not change the stall.**
+A rolling restart of the gateways stalled REST long polling workers for about 6 minutes, although every pod was Ready, and `minReadySeconds` did not help. The cause is a missing connect timeout in the Java REST client: a connect to the address of a deleted pod waits about 127 seconds per address, and the job worker has a single poller, so it activates nothing in the meantime. A 10 second connect timeout, which is [merged](https://github.com/camunda/camunda/pull/71224) and backported to 8.8, 8.9 and 8.10, removed the stall on the standalone gateway. On the embedded gateway only the timeout together with `minReadySeconds=90` avoided it.
 
-All results are single runs (only Run G was repeated), with different steady phases and baselines. The differences between runs are indicative.
+The [chart and table of all runs](#results-at-a-glance) have the numbers. All results are single runs (only the embedded gateway restart without the fix was repeated), with different steady phases and baselines. The differences between runs are indicative.
 
 ## Chaos Experiment
 
