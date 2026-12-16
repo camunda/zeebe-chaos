@@ -189,7 +189,7 @@ The grey areas mark the restarts, and the dotted line is the load of about 150 j
 
 The chart shows that the connect timeout fix clearly improves the job completion rate during restarts, because a dead pod address now costs 10 seconds instead of minutes. With the fix, the restart of the standalone gateways also dipped less than the restart of the embedded gateways, which restarts the brokers too. A likely reason is the rolling strategy: a Deployment can surge a new pod before it removes an old one ([Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.), [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). We did not isolate this, and without the fix both setups stalled alike. Together with the fix, `minReadySeconds` also reduced the impact on the embedded gateway. Without the fix it did not help (Run J).
 
-## Root cause: hanging connections during rolling restarts
+### Root cause: hanging connections during rolling restarts
 
 ```mermaid
 sequenceDiagram
@@ -221,7 +221,7 @@ The chain, supported by Runs B, E, F and G2:
 
 The other runs fit the chain. With the ClusterIP Service kube-proxy normally points at a live pod, so there is no stall (Run C). A `preStop` sleep keeps the old pod alive a few seconds longer but does not stop the clients from trying it after it is gone (Run D). A 10 second connect timeout makes each dead address cost 10 seconds instead of 127 (Run F).
 
-### Why gRPC and the starter are less affected
+#### Why gRPC and the starter are less affected
 
 This part comes from reading the code:
 
