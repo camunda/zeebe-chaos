@@ -181,7 +181,7 @@ On the embedded gateway the broker restart is also the gateway restart. Without 
 
 With the 10 second connect timeout but without the delay (Run H), the broker restart dropped to 5% and stayed below 50% for about 5 minutes, but not at zero. Run H started at about 170 per second with a small backlog. With `minReadySeconds=90` but without the fix (Run J), the rate stayed below 50% for about 8 minutes. With both (Run I) there was no stall, and the lowest sample was 22%.
 
-The `minReadySeconds` flag spaces the pod restarts, but every restarted gateway leaves dead addresses behind, so a client without a connect timeout still sits in connect for minutes after the first pod. The timeout makes a dead address fail fast, and the flag keeps the next gateway from going down before the client has recovered. Only the two together avoided the stall in these runs.
+The `minReadySeconds` flag spaces the pod restarts, but every restarted gateway leaves dead addresses behind, so a client without a connect timeout still sits in connect for minutes after the first pod. The timeout makes a dead address fail fast, and the flag keeps the next gateway from going down before the client has recovered. Only the two together avoided the large dip in these runs.
 
 
 ## Root cause: Hang connection during rolling restart
