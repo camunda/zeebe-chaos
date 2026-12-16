@@ -39,7 +39,7 @@ Our load test environment consisted of the components and configurations listed 
 
 - **Image:** the released `camunda/camunda:8.10.11` for brokers and gateways.
 - **Brokers:** 3 pods with 4 CPU and 4 GiB each (requests equal limits), on `n2-standard-8` nodes with a 64 GiB SSD volume.
-- **Standalone gateways (tests 1 to 3):** 3 pods with 1 CPU and 1 GiB each.
+- **Standalone gateways:** 3 pods with 1 CPU and 1 GiB each.
 - **Secondary storage:** Elasticsearch 8.18.0. Optimize and the read benchmarks were off. Identity with Keycloak, OIDC and authorizations enabled.
 - **Workload:** the `realistic` scenario at about 150 job completions per second. Starter and worker use REST (`CAMUNDA_CLIENT_PREFER_REST_OVER_GRPC=true`). Job streaming is disabled (`CAMUNDA_CLIENT_WORKER_DEFAULTS_STREAM_ENABLED=false`), so the worker long polls.
 - **Client DNS settings:** none. `useClientSideLoadBalancing` is not enabled, and there is no JVM DNS cache setting in the pods.
