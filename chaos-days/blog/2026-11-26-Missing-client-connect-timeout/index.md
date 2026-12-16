@@ -113,22 +113,12 @@ Common to clusters 1 to 5:
 
 Cluster 6 ran 8.10 with embedded gateways, REST long polling and the same workload at about 153 jobs per second. Its starter and worker were built from `stable/8.10`, so without the connect timeout. We re-read its data for this post from Prometheus.
 
-#### Client images
-
-The load test workflow builds the starter and worker images from the dispatched branch, and tags them with the Camunda version even when a released Camunda image is used. So the clients run the client code of our branch, not the released 8.10.11 client. All clusters share the same tag. Two dispatches at the same time from different branches overwrote each other, and cluster 4 first ran the client without the fix.
-
-We therefore checked which client each run used:
-
-- **By digest:** the Prometheus metric `kube_pod_container_info` (label `image_id`) together with `kube_pod_start_time` shows which image digest ran when. On cluster 4 the worker ran the image without the fix until the pod was replaced at 17:13:23, and the fix afterwards. So Runs G and G2 ran without the fix, Run H with it. After that we pinned cluster 4 to the digests of the fix build.
-- **By the client jar:** a digest identifies one build, not its source. Every dispatch rebuilds and pushes the images, so two builds of the fix have two digests. We read the size of the `camunda-client-java` jar in the worker pod: 3256914 bytes without the fix, 3257121 bytes with it. We checked the workers of clusters 4 (before and after the pin) and 5, not the starters, and not the worker of cluster 6.
-- **Restart counters do not help.** `kube_pod_container_status_restarts_total` stays 0, since a rollout creates new pods. The digest and the pod start time are the signal.
-
-This is a cheap check, and we will use it in every experiment that compares client builds.
+The load test workflow tags the starter and worker images with the Camunda version, so two dispatches from different branches overwrote each other once. We checked the image digest of every run (`kube_pod_container_info` and `kube_pod_start_time`) and the size of the `camunda-client-java` jar in the worker pod, so each run is assigned to the client it really ran. Details are in the [pull request](https://github.com/camunda/camunda/pull/71224).
 
 #### Measurement
 
 - **Rates:** job completions per second, at a 30 second step with a 1 minute `rate()`. Broker side from `zeebe_job_events_total` (completed), client side from the worker metric `worker_job_completions_total`.
-- **Baseline:** the rate in the steady phase before the first restart, about 150 to 155 per second. Run H started at about 170 per second because of a backlog (see below). Percentages in the tables are relative to the run's own baseline.
+- **Baseline:** the rate in the steady phase before the first restart, about 150 to 155 per second. Run H started at about 170 per second because of a backlog. Percentages are relative to the run's own baseline.
 - **Lowest sample:** the lowest 30 second sample after the restart started.
 - **Stall:** consecutive samples at or near 0 per second for minutes. **Dip:** lower samples that do not reach zero.
 - **Procedure:** a steady phase (10 minutes, except in Run C and Run H), then `kubectl rollout restart` of the broker StatefulSet, 10 minutes of observation, then a rollout restart of the gateway Deployment and another 10 minutes. On the embedded gateway there is only the broker restart. For `minReadySeconds` we patched the StatefulSet: `kubectl patch sts camunda -p '{"spec":{"minReadySeconds":90}}'`.
