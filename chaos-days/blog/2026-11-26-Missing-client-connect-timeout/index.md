@@ -27,7 +27,7 @@ Today Jon and I tested that hypothesis step by step, with a standalone gateway, 
 
 A rolling restart of the gateways stalled REST long polling workers for about 6 minutes, although every pod was Ready, and `minReadySeconds` on the brokers did not help. The cause is a [missing connect timeout in the Java REST client](https://github.com/camunda/camunda/issues/71329): a connect to the address of a deleted pod waits about 127 seconds per address, and the job worker has a single poller, so it activates nothing in the meantime. A 10 second connect timeout, which is [merged](https://github.com/camunda/camunda/pull/71224) and backported to 8.8, 8.9 and 8.10, removed the stall on the standalone gateway. On the embedded gateway the timeout alone already helped, and only the timeout together with `minReadySeconds=90` avoided the large dip.
 
-The [results at a glance](#results-at-a-glance) show the chart of the main runs. All results are single runs (only the embedded gateway restart without the fix was repeated), with different steady phases and baselines. The differences between runs are indicative.
+The [results at a glance](#results-at-a-glance) show the chart of the main runs. All results are single runs per setup (the stall without the fix was seen in several runs), with different steady phases and baselines. The differences between runs are indicative.
 
 ## Chaos Experiment
 
@@ -110,7 +110,7 @@ The Service was about 1.2 seconds behind the process. That is fast, and it does 
 
 ### Expected
 
-As our [previous experiments](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM) have shown, rolling restarts of brokers cause disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. We also expected that `minReadySeconds` on the brokers would help, as it did in SaaS, and that a different Kubernetes Service might reduce the impact as well. For a gateway restart alone, we expected the clients to retry on another address, so it should only cause a short dip.
+As our [previous experiments](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM) have shown, rolling restarts of brokers cause disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. We also expected that `minReadySeconds` on the brokers would help, as it did in SaaS, now that the gateway is split from the broker, and that a different Kubernetes Service might reduce the impact as well. For a gateway restart alone, we expected the clients to retry on another address, so it should only cause a short dip.
 
 ### Actual
 
@@ -136,7 +136,7 @@ We started with the standalone gateway, so that the gateway restart is separate 
 
 The broker restart without `minReadySeconds` (Run B) went down to 3% on the broker side and 16% on the client side. Without the delay the next pod went down as soon as the previous one was Ready, so two brokers were likely unavailable together. With `minReadySeconds=90` (Run A) each pod cost one or two samples, and the client side stayed at 89% or above.
 
-Then we restarted the three gateways. Both runs stalled for about 6 minutes, with 0 jobs per second, while all 8 pods were Ready the whole time. That was expected for Run A, because `minReadySeconds` was only set on the broker StatefulSet. We concluded that the stall is caused by the gateway restart itself, and the delay between brokers does not help against it.
+Then we restarted the three gateways. Both runs stalled for about 6 minutes, with 0 jobs per second, while all 8 pods were Ready the whole time. Run A is no surprise: `minReadySeconds` was only set on the broker StatefulSet, so it cannot help a gateway restart. We concluded that the stall is caused by the gateway restart itself, and the delay between brokers does not help against it.
 
 #### ClusterIP Service in front of the gateways?
 
@@ -184,7 +184,7 @@ With the 10 second connect timeout but without the delay (Run H), the broker res
 
 The `minReadySeconds` flag spaces the pod restarts, but every restarted gateway leaves dead addresses behind, so a client without a connect timeout still sits in connect for minutes after the first pod. The timeout makes a dead address fail fast, and the flag keeps the next gateway from going down before the client has recovered. Only the two together avoided the large dip in these runs.
 
-Back to the first expectation: splitting the gateway from the broker did not isolate the disruption as long as the clients had no connect timeout, because both setups stalled alike.
+Back to the first expectation: splitting the gateway from the broker did not isolate the disruption behind the headless Service as long as the clients had no connect timeout: the stall only moved from the broker restart to the gateway restart. Behind a ClusterIP Service (Run C) there was no stall.
 
 ### Root cause: hanging connections during rolling restarts
 
@@ -230,13 +230,13 @@ This part comes from reading the code:
 
 ### Results at a glance
 
-The chart shows the job completions per second of nine runs: broker side solid, client side dashed. Run G2 is shown together with G, and Run E, the repeat of B with socket sampling, is left out. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways.
+The chart shows the job completions per second of nine runs, one panel each: broker side solid, client side dashed. The panel of Run G stands for Run G2 as well, and Run E, the repeat of B with socket sampling, is left out. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways.
 
 The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they can differ by a few points from the numbers in the table above.
 
 ![Job completions per second of nine runs, without (top two rows) and with the 10 second connect timeout (bottom row)](restart-comparison-3col.png)
 
-The chart shows that the connect timeout fix clearly improves the job completion rate during restarts, because a dead pod address now costs 10 seconds instead of minutes. With the fix, the restart of the standalone gateways also dipped less than the restart of the embedded gateways, which restarts the brokers too. A likely reason is the rolling strategy: a Deployment can surge a new pod before it removes an old one ([Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.), [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). We did not isolate this, and without the fix both setups stalled alike. Together with the fix, `minReadySeconds` also reduced the impact on the embedded gateway. Without the fix it did not help (Run J).
+The chart shows that the connect timeout fix clearly improves the job completion rate during restarts, because a dead pod address now costs 10 seconds instead of minutes. With the fix, the restart of the standalone gateways also dipped less than the restart of the embedded gateways, which restarts the brokers too. A likely reason is the rolling strategy: a Deployment can surge a new pod before it removes an old one ([Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.), [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). We did not isolate this, and without the fix both setups stalled behind the headless Service. Together with the fix, `minReadySeconds` also reduced the impact on the embedded gateway. Without the fix it did not help (Run J).
 
 ## Found Bugs
 
@@ -248,7 +248,7 @@ The chart shows that the connect timeout fix clearly improves the job completion
 
 - **Document the client connect timeout and give gRPC the same.** The REST fix is merged and backported to all affected versions. The setting still needs documenting ([docs issue](https://github.com/camunda/camunda-docs/issues/11013)), and gRPC needs a configurable connect timeout instead of Netty's fixed 30 seconds.
 - **Set `minReadySeconds` in SM as well.** It improved the broker restart on the standalone gateway on its own (Run A against Run B), and on the embedded gateway together with the client fix (Run I). The price is a rollout of about twice the time. Related issue see [here](https://github.com/camunda/camunda-platform-helm/issues/8047).
-- **Consider a standalone gateway as an optional SM deployment**, enabled by a flag. It splits the responsibilities of gateway and broker, and a broker restart then no longer restarts the gateways the clients talk to. With the connect timeout fix this reduced the dip in our runs; without it both setups stalled alike. Related issue see [here](https://github.com/camunda/camunda-platform-helm/issues/8048).
+- **Consider a standalone gateway as an optional SM deployment**, enabled by a flag. It splits the responsibilities of gateway and broker, and a broker restart then no longer restarts the gateways the clients talk to. With the connect timeout fix this reduced the dip in our runs; without it both setups stalled behind the headless Service. Related issue see [here](https://github.com/camunda/camunda-platform-helm/issues/8048).
 - **Look into a `preStop` configuration for the SM gateway pods.** We rolled one out to SaaS after we found connection issues with deleted gateway pods on node preemption. On its own it did not change this stall (Run D), so it complements the connect timeout, it does not replace it.
 
 ## Appendix: the standalone gateway manifest
