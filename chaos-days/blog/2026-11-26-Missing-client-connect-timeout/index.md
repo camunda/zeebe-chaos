@@ -33,97 +33,28 @@ We restarted the gateways and brokers of SM 8.10 clusters under a realistic load
 
 ### Setup
 
-#### Standalone gateway as an extra manifest
+#### Embedded and standalone gateway
 
-SM differs from SaaS. The Camunda Helm chart deploys the orchestration cluster as one StatefulSet, and the gateway is embedded in each broker. The 8.10 chart has no standalone gateway deployment, so we added one through `global.extraManifests`: a headless Service `camunda-sgw` and a Deployment `camunda-sgw` with 3 replicas. Condensed to the parts that matter:
+SM differs from SaaS. The Camunda Helm chart deploys the orchestration cluster as one StatefulSet, and the gateway is embedded in each broker. Since 8.8 the chart has no standalone gateway deployment anymore. A rolling restart of the brokers therefore also restarts every gateway the clients talk to.
 
-```yaml
-apiVersion: v1
-kind: Service
-metadata:
-  name: camunda-sgw
-spec:
-  clusterIP: None # headless; removed for the ClusterIP cluster
-  selector:
-    app: camunda-sgw
-  ports:
-    - { name: grpc, port: 26500, targetPort: 26500 }
-    - { name: http, port: 8080, targetPort: 8080 }
-    - { name: server, port: 9600, targetPort: 9600 }
----
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: camunda-sgw
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: camunda-sgw
-  template:
-    metadata:
-      labels:
-        app: camunda-sgw
-    spec:
-      serviceAccountName: camunda
-      containers:
-        - name: gateway
-          # same image as the brokers
-          image: "{{ .Values.orchestration.image.registry }}/{{ .Values.orchestration.image.repository }}:{{ .Values.orchestration.image.tag }}"
-          command: ["/usr/local/camunda/bin/gateway"]
-          env:
-            # the mounted broker config would activate the broker profile
-            - name: SPRING_PROFILES_ACTIVE
-              value: consolidated-auth
-            # the mounted broker config binds an empty node id to an int
-            - name: VALUES_ORCHESTRATION_NODE_ID
-              value: "100"
-            - name: ZEEBE_GATEWAY_CLUSTER_MEMBERID
-              valueFrom: { fieldRef: { fieldPath: metadata.name } }
-            - name: ZEEBE_GATEWAY_CLUSTER_HOST
-              valueFrom: { fieldRef: { fieldPath: status.podIP } }
-            - name: CAMUNDA_CLUSTER_NETWORK_ADVERTISEDHOST
-              valueFrom: { fieldRef: { fieldPath: status.podIP } }
-            - name: VALUES_ORCHESTRATION_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: camunda-credentials
-                  key: orchestration-security-authentication-oidc-secret
-            - name: JAVA_TOOL_OPTIONS
-              value: "-XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError"
-            - name: SPRING_CONFIG_ADDITIONALLOCATION
-              value: /usr/local/camunda/config/application.yml,optional:/usr/local/camunda/config/application-override.yml
-          ports:
-            - { containerPort: 26500, name: grpc }
-            - { containerPort: 26502, name: internal }
-            - { containerPort: 8080, name: http }
-            - { containerPort: 9600, name: server }
-          readinessProbe:
-            httpGet: { path: /actuator/health/readiness, port: 9600 }
-            initialDelaySeconds: 30
-            periodSeconds: 10
-            failureThreshold: 6
-            timeoutSeconds: 2
-          resources:
-            requests: { cpu: 1000m, memory: 1Gi }
-            limits: { cpu: 1000m, memory: 1Gi }
-          volumeMounts:
-            # the broker ConfigMap, mounted as application.yaml, application.yml and application-override.yml
-            - { name: config, mountPath: /usr/local/camunda/config/application.yml, subPath: application.yml }
-      volumes:
-        - name: config
-          configMap: { name: camunda-configuration }
+To separate the two, we added a standalone gateway through `global.extraManifests`: a Deployment `camunda-sgw` with 3 replicas and a Service in front of it. The brokers keep their embedded gateways, but they get no client traffic in that setup. The [appendix](#appendix-the-standalone-gateway-manifest) has the manifest.
+
+```mermaid
+flowchart LR
+    subgraph embedded["Embedded gateway (the chart default)"]
+        direction LR
+        CE["Clients<br/>(starter, worker)"] --> E0["camunda-0<br/>broker + gateway"]
+        CE --> E1["camunda-1<br/>broker + gateway"]
+        CE --> E2["camunda-2<br/>broker + gateway"]
+    end
+    subgraph standalone["Standalone gateway (our test setup)"]
+        direction LR
+        CS["Clients<br/>(starter, worker)"] --> G0["gateway-0"]
+        CS --> G1["gateway-1"]
+        CS --> G2["gateway-2"]
+        G0 & G1 & G2 --> B["3 brokers<br/>camunda-0, -1, -2"]
+    end
 ```
-
-Things to know when you copy this:
-
-- **The gateway reuses the broker configuration.** It mounts the ConfigMap `camunda-configuration` and the secret `camunda-credentials`, which only works with the release name and `fullnameOverride` set to `camunda`.
-- **Two overrides are needed.** The mounted broker `application.yaml` activates the broker profile and binds an empty node id to an int, so the gateway sets `SPRING_PROFILES_ACTIVE=consolidated-auth` and `VALUES_ORCHESTRATION_NODE_ID=100`. The `StandaloneGateway` main class sets the profiles `gateway,standalone` itself.
-- **Legacy property warnings are cosmetic.** `ZEEBE_GATEWAY_CLUSTER_HOST` and `ZEEBE_GATEWAY_CLUSTER_MEMBERID` should be `CAMUNDA_CLUSTER_NETWORK_HOST` and `CAMUNDA_CLUSTER_GATEWAY_ID`.
-- **The gateways also run the schema initialization.** It retried 6 times on start and then stopped. Whether that races with the exporter we did not verify.
-- **The rollout strategy is the default `RollingUpdate`** (`maxSurge 25%`, `maxUnavailable 25%`). For 3 replicas one new pod comes first and none goes down before. A new pod was Ready after about 30 seconds.
-
-The embedded gateways keep running in the brokers in this setup, but they get no client traffic.
 
 #### Two Kubernetes Services
 
@@ -442,3 +373,93 @@ Not a bug in the product, but a trap for our load tests: without a released `orc
 - **Set `minReadySeconds` in SM as well.** It improved the broker restart on the standalone gateway on its own (Run A against Run B), and on the embedded gateway together with the client fix (Run I). The price is a rollout of about twice the time.
 - **Consider a standalone gateway as an optional SM deployment**, enabled by a flag. It splits the responsibilities of gateway and broker, and a broker restart then no longer restarts the gateways the clients talk to.
 - **Look into a `preStop` configuration for the SM gateway pods.** We rolled one out to SaaS after we found connection issues with deleted gateway pods on node preemption. On its own it did not change this stall (Run D), so it complements the connect timeout, it does not replace it.
+
+## Appendix: the standalone gateway manifest
+
+The manifest of the standalone gateway as an extra manifest, condensed to the parts that matter. It is a headless Service `camunda-sgw` (the ClusterIP cluster removed `clusterIP: None`) and a Deployment `camunda-sgw` with 3 replicas:
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: camunda-sgw
+spec:
+  clusterIP: None # headless; removed for the ClusterIP cluster
+  selector:
+    app: camunda-sgw
+  ports:
+    - { name: grpc, port: 26500, targetPort: 26500 }
+    - { name: http, port: 8080, targetPort: 8080 }
+    - { name: server, port: 9600, targetPort: 9600 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: camunda-sgw
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: camunda-sgw
+  template:
+    metadata:
+      labels:
+        app: camunda-sgw
+    spec:
+      serviceAccountName: camunda
+      containers:
+        - name: gateway
+          # same image as the brokers
+          image: "{{ .Values.orchestration.image.registry }}/{{ .Values.orchestration.image.repository }}:{{ .Values.orchestration.image.tag }}"
+          command: ["/usr/local/camunda/bin/gateway"]
+          env:
+            # the mounted broker config would activate the broker profile
+            - name: SPRING_PROFILES_ACTIVE
+              value: consolidated-auth
+            # the mounted broker config binds an empty node id to an int
+            - name: VALUES_ORCHESTRATION_NODE_ID
+              value: "100"
+            - name: ZEEBE_GATEWAY_CLUSTER_MEMBERID
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: ZEEBE_GATEWAY_CLUSTER_HOST
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: CAMUNDA_CLUSTER_NETWORK_ADVERTISEDHOST
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: VALUES_ORCHESTRATION_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: camunda-credentials
+                  key: orchestration-security-authentication-oidc-secret
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError"
+            - name: SPRING_CONFIG_ADDITIONALLOCATION
+              value: /usr/local/camunda/config/application.yml,optional:/usr/local/camunda/config/application-override.yml
+          ports:
+            - { containerPort: 26500, name: grpc }
+            - { containerPort: 26502, name: internal }
+            - { containerPort: 8080, name: http }
+            - { containerPort: 9600, name: server }
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 9600 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 6
+            timeoutSeconds: 2
+          resources:
+            requests: { cpu: 1000m, memory: 1Gi }
+            limits: { cpu: 1000m, memory: 1Gi }
+          volumeMounts:
+            # the broker ConfigMap, mounted as application.yaml, application.yml and application-override.yml
+            - { name: config, mountPath: /usr/local/camunda/config/application.yml, subPath: application.yml }
+      volumes:
+        - name: config
+          configMap: { name: camunda-configuration }
+```
+
+Things to know when you copy this:
+
+- **The gateway reuses the broker configuration.** It mounts the ConfigMap `camunda-configuration` and the secret `camunda-credentials`, which only works with the release name and `fullnameOverride` set to `camunda`.
+- **Two overrides are needed.** The mounted broker `application.yaml` activates the broker profile and binds an empty node id to an int, so the gateway sets `SPRING_PROFILES_ACTIVE=consolidated-auth` and `VALUES_ORCHESTRATION_NODE_ID=100`. The `StandaloneGateway` main class sets the profiles `gateway,standalone` itself.
+- **Legacy property warnings are cosmetic.** `ZEEBE_GATEWAY_CLUSTER_HOST` and `ZEEBE_GATEWAY_CLUSTER_MEMBERID` should be `CAMUNDA_CLUSTER_NETWORK_HOST` and `CAMUNDA_CLUSTER_GATEWAY_ID`.
+- **The gateways also run the schema initialization.** It retried 6 times on start and then stopped. Whether that races with the exporter we did not verify.
+- **The rollout strategy is the default `RollingUpdate`** (`maxSurge 25%`, `maxUnavailable 25%`). For 3 replicas one new pod comes first and none goes down before. A new pod was Ready after about 30 seconds.
