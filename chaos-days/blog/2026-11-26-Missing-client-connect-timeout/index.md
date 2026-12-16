@@ -214,7 +214,7 @@ The chain, supported by Runs B, E, F and G2:
 4. **The client tries the resolved addresses one after the other.** With 3 dead addresses, one request can hang about 6.3 minutes. The observed stalls of 6 to 7 minutes roughly match this window.
 5. **The job worker has a single poller.** `JobWorkerImpl` holds one claimable job poller, released only when a poll succeeds or fails. A poll stuck in connect keeps it, so no other activation starts, and with no activation there are no completions.
 
-The other runs fit the chain. With the ClusterIP Service kube-proxy always points at a live pod, so there is no stall (Run C). A `preStop` sleep keeps the old pod alive a few seconds longer but does not stop the clients from trying it after it is gone (Run D). A 10 second connect timeout makes each dead address cost 10 seconds instead of 127 (Run F).
+The other runs fit the chain. With the ClusterIP Service kube-proxy normally points at a live pod, so there is no stall (Run C). A `preStop` sleep keeps the old pod alive a few seconds longer but does not stop the clients from trying it after it is gone (Run D). A 10 second connect timeout makes each dead address cost 10 seconds instead of 127 (Run F).
 
 
 ### Why gRPC and the starter are less affected
