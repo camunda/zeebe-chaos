@@ -15,7 +15,7 @@ authors:
 
 # Chaos Day Summary
 
-In our [previous chaos days on rolling restarts](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM), we observed that with Self-Managed (SM) 8.10 with REST long polling was by far the worst case. The job workers stopped for about 6 minutes during a rolling restart of the brokers, and `minReadySeconds` did not help. Our hypothesis was the embedded gateway: the clients lose all their connections when the brokers restart.
+In our [previous chaos days on rolling restarts](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM), we observed that on Self-Managed (SM) 8.10, REST long polling was by far the worst case. The job workers stopped for about 6 minutes during a rolling restart of the brokers, and `minReadySeconds` did not help. Our hypothesis was the embedded gateway: the clients lose all their connections when the brokers restart.
 
 ![Rolling restarts of SM 8.7 and 8.10 from the previous post](sm-restart-comparison.png)
 
@@ -225,7 +225,7 @@ This part comes from reading the code:
 - **gRPC uses one connection by default.** The channel is built with `forAddress`, so one multiplexed HTTP/2 connection, and a new connect is only needed when it breaks. With `useClientSideLoadBalancing` it uses `dns:///` with `round_robin`, one subchannel per resolved address. The REST client pools up to 100 connections per route and shuffles the resolved addresses on each new connect (`RandomizedDnsResolver`), so each replacement connection can pick a dead address.
 - **The starter has many requests in flight.** It creates instances at a fixed rate, with up to `maxInFlightRequests` requests in flight. A request hangs only when its connect picks a dead address first, the others use pooled connections or live addresses. The worker has exactly one outstanding poll, so one hung connect stops all activation.
 - **Job streaming:** a worker with streaming enabled was less affected in earlier tests. gRPC has a connect timeout, and the worker consumes jobs differently, pushed over a stream instead of polled.
-- **gRPC is not free either.** In earlier load tests on 8.10 with embedded gateways (not part of this post, not reproduced here) we saw gRPC long polling go to 0 for about 3 minutes and job streaming drop to 17 PI/s during a restart. We did not separate the client side from the broker side there.
+- **gRPC is not free either.** In earlier load tests on 8.10 with embedded gateways (not part of this post, not reproduced here) we saw gRPC long polling go to 0 for about 3 minutes and job streaming drop to 17 process instances per second during a restart. We did not separate the client side from the broker side there.
 
 
 ### Results at a glance
