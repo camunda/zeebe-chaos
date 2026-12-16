@@ -110,7 +110,7 @@ The Service was about 1.2 seconds behind the process. That is fast, and it does 
 
 ### Expected
 
-As our [previous experiments](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM) have shown, rolling restarts of brokers cause disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. We also expected that `minReadySeconds` on the brokers would help, as it did in SaaS, now that the gateway is split from the broker, and that a different Kubernetes Service might reduce the impact as well. For a gateway restart alone, we expected the clients to retry on another address, so it should only cause a short dip.
+As our [previous experiments](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM) have shown, rolling restarts of brokers cause disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. We also expected that `minReadySeconds` on the brokers would help, as it did in SaaS, and that a different Kubernetes Service might reduce the impact as well. For a gateway restart alone, we expected the clients to retry on another address, so it should only cause a short dip.
 
 ### Actual
 
