@@ -42,6 +42,7 @@ Our load test environment consisted of the components and configurations listed 
 - **Standalone gateways:** 3 pods with 1 CPU and 1 GiB each.
 - **Secondary storage:** Elasticsearch 8.18.0. Optimize and the read benchmarks were off. Identity with Keycloak, OIDC and authorizations enabled.
 - **Workload:** the `realistic` scenario at about 150 job completions per second. Starter and worker use REST (`CAMUNDA_CLIENT_PREFER_REST_OVER_GRPC=true`). Job streaming is disabled (`CAMUNDA_CLIENT_WORKER_DEFAULTS_STREAM_ENABLED=false`), so the worker long polls.
+- **Clients:** the clients with the connect timeout were built from the branch of the [fix](https://github.com/camunda/camunda/pull/71224), the other clients are the ones without it.
 - **Client DNS settings:** none. `useClientSideLoadBalancing` is not enabled, and there is no JVM DNS cache setting in the pods.
 
 #### Embedded and standalone gateway
