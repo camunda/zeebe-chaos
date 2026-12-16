@@ -253,13 +253,17 @@ The chart shows that the connect timeout fix clearly improves the job completion
 
 ## Appendix: the standalone gateway manifest
 
-The manifest of the standalone gateway as an extra manifest, condensed to the parts that matter. It is a headless Service `camunda-sgw` (the ClusterIP cluster removed `clusterIP: None`) and a Deployment `camunda-sgw` with 3 replicas:
+The manifest of the standalone gateway as an extra manifest, as we deployed it in the load test, without the node selector, tolerations and pull secret of that environment. The image uses the chart helper here, instead of the registry values of the load test, and the config volume maps the `application.yaml` key of the 8.10 chart. These two parts were not re-tested in this form. It is a headless Service `camunda-sgw` (the ClusterIP cluster removed `clusterIP: None`) and a Deployment `camunda-sgw` with 3 replicas:
 
 ```yaml
 apiVersion: v1
 kind: Service
 metadata:
   name: camunda-sgw
+  labels:
+    # matched by the ServiceMonitor of the gateway, so the pods are scraped
+    app: camunda-platform
+    app.kubernetes.io/component: zeebe-gateway
 spec:
   clusterIP: None # headless; removed for the ClusterIP cluster
   selector:
@@ -273,6 +277,8 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: camunda-sgw
+  labels:
+    app: camunda-sgw
 spec:
   replicas: 3
   selector:
@@ -284,34 +290,57 @@ spec:
         app: camunda-sgw
     spec:
       serviceAccountName: camunda
+      securityContext:
+        fsGroup: 1001
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: gateway
           # same image as the brokers
           image: {{ include "camundaPlatform.imageByParams" (dict "base" .Values.global "overlay" .Values.orchestration) }}
           command: ["/usr/local/camunda/bin/gateway"]
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            readOnlyRootFilesystem: true
           env:
+            - name: LC_ALL
+              value: C.UTF-8
+            - name: K8S_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            # the mounted broker config builds the contact points from it: camunda-0.camunda:26502 and so on
+            - name: K8S_SERVICE_NAME
+              value: camunda
+            - name: K8S_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: VALUES_ORCHESTRATION_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: camunda-credentials
+                  key: orchestration-security-authentication-oidc-secret
             # the mounted broker config would activate the broker profile
             - name: SPRING_PROFILES_ACTIVE
               value: consolidated-auth
             # the mounted broker config binds an empty node id to an int
             - name: VALUES_ORCHESTRATION_NODE_ID
               value: "100"
-            # the mounted broker config builds the contact points from it: camunda-0.camunda:26502 and so on
-            - name: K8S_SERVICE_NAME
-              value: camunda
             - name: ZEEBE_GATEWAY_CLUSTER_MEMBERID
               valueFrom: { fieldRef: { fieldPath: metadata.name } }
             - name: ZEEBE_GATEWAY_CLUSTER_HOST
               valueFrom: { fieldRef: { fieldPath: status.podIP } }
             - name: CAMUNDA_CLUSTER_NETWORK_ADVERTISEDHOST
               valueFrom: { fieldRef: { fieldPath: status.podIP } }
-            - name: VALUES_ORCHESTRATION_CLIENT_SECRET
-              valueFrom:
-                secretKeyRef:
-                  name: camunda-credentials
-                  key: orchestration-security-authentication-oidc-secret
             - name: JAVA_TOOL_OPTIONS
               value: "-XX:MaxRAMPercentage=50.0 -XX:+ExitOnOutOfMemoryError"
+            - name: ZEEBE_LOG_APPENDER
+              value: Stackdriver
+            - name: ZEEBE_LOG_STACKDRIVER_SERVICENAME
+              value: zeebe-gateway
+            - name: ZEEBE_LOG_LEVEL
+              value: INFO
+            - name: ATOMIX_LOG_LEVEL
+              value: INFO
             - name: SPRING_CONFIG_ADDITIONALLOCATION
               value: /usr/local/camunda/config/application.yml,optional:/usr/local/camunda/config/application-override.yml
           ports:
@@ -331,12 +360,19 @@ spec:
           volumeMounts:
             # the broker configuration (key application.yaml), mounted as application.yml
             - { name: config, mountPath: /usr/local/camunda/config/application.yml, subPath: application.yml }
+            - { name: tmp, mountPath: /tmp }
+            - { name: data, mountPath: /usr/local/camunda/data }
+            - { name: logs, mountPath: /usr/local/camunda/logs }
       volumes:
         - name: config
           configMap:
             name: camunda-configuration
+            defaultMode: 492
             items:
               - { key: application.yaml, path: application.yml }
+        - { name: tmp, emptyDir: {} }
+        - { name: data, emptyDir: {} }
+        - { name: logs, emptyDir: {} }
 ```
 
 Things to know when you copy this:
