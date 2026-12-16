@@ -280,7 +280,7 @@ spec:
       containers:
         - name: gateway
           # same image as the brokers
-          image: "{{ .Values.orchestration.image.registry }}/{{ .Values.orchestration.image.repository }}:{{ .Values.orchestration.image.tag }}"
+          image: {{ include "camundaPlatform.imageByParams" (dict "base" .Values.global "overlay" .Values.orchestration) }}
           command: ["/usr/local/camunda/bin/gateway"]
           env:
             # the mounted broker config would activate the broker profile
