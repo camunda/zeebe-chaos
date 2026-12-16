@@ -329,7 +329,7 @@ spec:
             requests: { cpu: 1000m, memory: 1Gi }
             limits: { cpu: 1000m, memory: 1Gi }
           volumeMounts:
-            # the broker ConfigMap, mounted as application.yaml, application.yml and application-override.yml
+            # the broker ConfigMap, mounted as application.yml
             - { name: config, mountPath: /usr/local/camunda/config/application.yml, subPath: application.yml }
       volumes:
         - name: config
