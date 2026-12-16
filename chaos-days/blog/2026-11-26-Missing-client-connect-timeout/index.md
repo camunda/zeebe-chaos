@@ -46,15 +46,6 @@ Our load test environment consisted of the components and configurations listed 
 
 
 
-<!-- | Cluster | Gateway | Service the clients use | Clients | Runs |
-| --- | --- | --- | --- | --- |
-| 1 | standalone, 3 pods | headless `camunda-sgw` | without the fix | A, B, D, E |
-| 2 | standalone, 3 pods | ClusterIP `camunda-sgw` | without the fix | C |
-| 3 | standalone, 3 pods | headless `camunda-sgw` | 10 s connect timeout | F |
-| 4 | embedded in the 3 brokers | headless `camunda` | without the fix, then the fix | G, G2, H |
-| 5 | embedded in the 3 brokers | headless `camunda` | 10 s connect timeout | I |
-| 6 (from the [day before](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM)) | embedded in the 3 brokers | headless `camunda` | without the fix, built from `stable/8.10` | J | -->
-
 
 #### Embedded and standalone gateway
 
