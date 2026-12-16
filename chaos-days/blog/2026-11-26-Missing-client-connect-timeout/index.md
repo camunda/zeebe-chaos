@@ -139,7 +139,7 @@ Then we restarted the three gateways. Both runs stalled for about 6 minutes, wit
 
 ##### ClusterIP Service in front of the gateways?
 
-The cluster for Run C is identical, except for a ClusterIP Service in front of the gateways. The same gateway restart cost one 30 second sample of about 6% (lowest 94% on both sides), against 6 minutes at zero with the headless Service. kube-proxy normally forwards a new connection to a live pod, and the client only sees one address. Assumption here was that the stall comes from the pod addresses the client resolves with the headless Service.
+The cluster for Run C is identical, except for a ClusterIP Service in front of the gateways. The same gateway restart cost one 30 second sample about 6% below the baseline (lowest 94% on both sides), against 6 minutes at zero with the headless Service. kube-proxy normally forwards a new connection to a live pod, and the client only sees one address. Assumption here was that the stall comes from the pod addresses the client resolves with the headless Service.
 
 ##### Is the gateway stopping without draining? 
 
