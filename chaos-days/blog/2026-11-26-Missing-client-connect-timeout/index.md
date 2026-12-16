@@ -17,7 +17,7 @@ authors:
 
 In our [previous chaos days on rolling restarts](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM), we observed that with Self-Managed (SM) 8.10 with REST long polling was by far the worst case. The job workers stopped for about 6 minutes during a rolling restart of the brokers, and `minReadySeconds` did not help. Our hypothesis was the embedded gateway: the clients lose all their connections when the brokers restart.
 
-![sm-restart](sm-restart-comparison.png)
+![Rolling restarts of SM 8.7 and 8.10 from the previous post](sm-restart-comparison.png)
 
 Today Jon and I tested that hypothesis step by step, with a standalone gateway, with the embedded gateway, with a ClusterIP Service, with a `preStop` sleep, and with a client fix we found along the way.
 
