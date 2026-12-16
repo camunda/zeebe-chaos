@@ -27,7 +27,7 @@ Today Jon and I tested that hypothesis step by step, with a standalone gateway, 
 
 A rolling restart of the gateways stalled REST long polling workers for about 6 minutes, although every pod was Ready, and `minReadySeconds` did not help. The cause is a [missing connect timeout in the Java REST client](https://github.com/camunda/camunda/issues/71329): a connect to the address of a deleted pod waits about 127 seconds per address, and the job worker has a single poller, so it activates nothing in the meantime. A 10 second connect timeout, which is [merged](https://github.com/camunda/camunda/pull/71224) and backported to 8.8, 8.9 and 8.10, removed the stall on the standalone gateway. On the embedded gateway the timeout alone already helped, and only the timeout together with `minReadySeconds=90` avoided the large dip.
 
-The [chart and table of all runs](#results-at-a-glance) has all the numbers. All results are single runs (only the embedded gateway restart without the fix was repeated), with different steady phases and baselines. The differences between runs are indicative.
+The [results at a glance](#results-at-a-glance) show the chart of all runs. All results are single runs (only the embedded gateway restart without the fix was repeated), with different steady phases and baselines. The differences between runs are indicative.
 
 ## Chaos Experiment
 
@@ -232,7 +232,7 @@ This part comes from reading the code:
 
 The chart shows the job completions per second of all nine runs: broker side solid, client side dashed. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways.
 
- The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they differ by 1 to 2 points from the numbers below.
+ The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they can differ by a few points from the numbers in the table above.
 
 ![Job completions per second of all nine runs, without (top two rows) and with the 10 second connect timeout (bottom row)](restart-comparison-3col.png)
 
