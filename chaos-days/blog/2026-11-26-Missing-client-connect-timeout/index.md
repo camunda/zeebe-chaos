@@ -110,7 +110,7 @@ The rolling restart of the brokers is absorbed by the replication, and the job w
 
 ### Actual
 
-We ran ten runs on six clusters. The [results at a glance](#results-at-a-glance) show all of them in one chart and one table. The following section explains [how we got there](#how-we-got-there): each run excluded one suspect, until we looked at the client.
+We ran the experiment in several runs, named A to J. The table below lists them, and the [results at a glance](#results-at-a-glance) show them in one chart. We guide you through our analysis step by step: each run excluded one suspect, and we end with the root cause.
 
 
 #### How we got there
