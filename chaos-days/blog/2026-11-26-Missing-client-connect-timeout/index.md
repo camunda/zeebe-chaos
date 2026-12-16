@@ -47,7 +47,7 @@ Our load test environment consisted of the components and configurations listed 
 - **Clients:** the clients with the connect timeout were built from the branch of the [fix](https://github.com/camunda/camunda/pull/71224), the other clients are the ones without it.
 - **Client DNS settings:** none. `useClientSideLoadBalancing` is not enabled, and there is no JVM DNS cache setting in the pods.
 
-In the following sections, we want to describe two important aspects of our chaos experiment: the difference between embedded and standalone gateway setups, and the difference of the deployed services.
+In the following sections, we want to describe two important aspects of our chaos experiment: the difference between embedded and standalone gateway setups, and the differences between the deployed Kubernetes Services.
 
 #### Embedded and standalone gateway
 
@@ -110,7 +110,7 @@ The Service was about 1.2 seconds behind the process. That is fast, and it does 
 
 ### Expected
 
-As previous experiments have shown, rolling updates of brokers causes disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. In addition, we expected that a difference Kubernetes service might help as well to reduce the impact.
+As previous experiments have shown, rolling updates of brokers cause disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. In addition, we expected that a different Kubernetes service might help as well to reduce the impact.
 
 ### Actual
 
