@@ -179,6 +179,8 @@ The broker restart in the same run was noisy: 50% on the broker side and 82% on 
 
 On the embedded gateway the broker restart is also the gateway restart. Without the fix (Runs G and G2, the second one with socket sampling) the workload sat at about 0 for about 6.5 minutes, with no warning or error in the starter and worker logs. The worker held connects in `SYN_SENT` to old broker addresses, one old address after the other, the same pattern as in Run E. So for clients without the fix, the embedded gateway behaves like the standalone gateway behind a headless Service.
 
+With the 10 second connect timeout but without the delay (Run H), the broker restart dropped to 5% and stayed below 50% for about 5 minutes, but not at zero. Run H started at about 170 per second with a small backlog. With `minReadySeconds=90` but without the fix (Run J), the rate stayed below 50% for about 8 minutes. With both (Run I) there was no stall, and the lowest sample was 22%.
+
 The `minReadySeconds` flag spaces the pod restarts, but every restarted gateway leaves dead addresses behind, so a client without a connect timeout still sits in connect for minutes after the first pod. The timeout makes a dead address fail fast, and the flag keeps the next gateway from going down before the client has recovered. Only the two together avoided the stall in these runs.
 
 
