@@ -121,6 +121,7 @@ We ran the experiment in several runs, named A to J. The table below lists them,
 | B | standalone, headless | none | 3% / 16% | stall of about 6 min |
 | C | standalone, ClusterIP | ClusterIP Service | 31% / no dip (lowest 142/s) | no stall, lowest 94% / 94% |
 | D | standalone, headless | gateways with a 5 s `preStop` sleep | not run | stall of about 6 min, same as without |
+| E | standalone, headless | none, socket sampling of the worker | not examined | stall of about 7 min |
 | F | standalone, headless | clients with a 10 s connect timeout | 50% / 82% | dip of about 2 min, lowest 52% / 56% |
 | G | embedded, headless | none | 0% / 0%, about 6.5 min at zero | part of the broker restart |
 | G2 | embedded, headless | none, repeat of G with socket sampling | 0% / 0%, about 6.5 min at zero | part of the broker restart |
