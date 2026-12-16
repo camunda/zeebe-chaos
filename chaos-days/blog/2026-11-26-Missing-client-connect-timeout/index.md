@@ -136,7 +136,7 @@ The broker restart without `minReadySeconds` (Run B) went down to 3% on the brok
 
 Then we restarted the three gateways. Both runs stalled for about 6 minutes, with 0 jobs per second, while all 8 pods were Ready the whole time. That was expected for Run A, because `minReadySeconds` was only set on the broker StatefulSet. We concluded that the stall is caused by the gateway restart itself, and the delay between brokers does not help against it.
 
-##### ClusterService in front of the Gateway?
+##### ClusterIP Service in front of the gateways?
 
 The cluster for Run C is identical, except for a ClusterIP Service in front of the gateways. The same gateway restart cost one 30 second sample of about 6% (lowest 94% on both sides), against 6 minutes at zero with the headless Service. kube-proxy normally forwards a new connection to a live pod, and the client only sees one address. Assumption here was that the stall comes from the pod addresses the client resolves with the headless Service.
 
