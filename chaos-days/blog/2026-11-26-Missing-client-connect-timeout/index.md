@@ -31,7 +31,9 @@ The [results at a glance](#results-at-a-glance) show the chart of all runs. All 
 
 ## Chaos Experiment
 
-We restarted the gateways and brokers of SM 8.10 clusters under a realistic load and watched what the job workers did. The load was the `realistic` scenario at about 150 job completions per second. Most of the time we changed one thing per cluster: the kind of gateway, the Kubernetes Service the clients use, the `minReadySeconds` of the brokers, a `preStop` sleep on the gateways, and the client code. Each change excludes one suspect. After every restart we looked at how long the job completions per second stayed low.
+The idea of this chaos experiment was to isolate the impact of the gateway and the client on the observed stall of REST long polling workers during rolling restarts. By systematically changing one factor at a time, we aimed to identify the root cause for this drop.
+
+During our experiments we restarted the gateways and brokers of SM 8.10 clusters under a realistic load and watched what the job workers did. The load was the `realistic` scenario at about 150 job completions per second. Most of the time we changed one thing per cluster: the kind of gateway, the Kubernetes Service the clients use, the `minReadySeconds` of the brokers, a `preStop` sleep on the gateways, and the client code. Each change excludes one suspect. After every restart we looked at how long the job completions per second stayed low.
 
 ### Setup
 
@@ -45,11 +47,15 @@ Our load test environment consisted of the components and configurations listed 
 - **Clients:** the clients with the connect timeout were built from the branch of the [fix](https://github.com/camunda/camunda/pull/71224), the other clients are the ones without it.
 - **Client DNS settings:** none. `useClientSideLoadBalancing` is not enabled, and there is no JVM DNS cache setting in the pods.
 
+In the following sections, we want to describe two important aspects of our chaos experiment: the difference between embedded and standalone gateway setups, and the difference of the deployed services.
+
 #### Embedded and standalone gateway
 
 SM differs from our SaaS setup. The Camunda Helm chart deploys the orchestration cluster as one StatefulSet, and the gateway is embedded in each broker. This is to reduce complexity, and since 8.8 we have no standalone gateway deployment anymore in the chart. A rolling restart of the brokers therefore also restarts every gateway the clients talk to.
 
 To separate the two again, we added a standalone gateway through the supported `global.extraManifests` value: a Deployment `camunda-sgw` with 3 replicas and a Service in front of it. The brokers keep their embedded gateways, but they get no client traffic in that setup. In the [appendix](#appendix-the-standalone-gateway-manifest) the manifest is provided.
+
+In the diagram below we illustrate the difference between the embedded gateway setup (the chart default) and our standalone gateway test setup.
 
 ```mermaid
 flowchart LR
@@ -104,13 +110,11 @@ The Service was about 1.2 seconds behind the process. That is fast, and it does 
 
 ### Expected
 
-The rolling restart of the brokers is absorbed by the replication, and the job workers see a short dip while the leaders move. A restart of the gateways should be absorbed by the clients, which retry on another address. Compared with the embedded gateway, the standalone gateway should take the gateway restart out of the broker restart.
+As previous experiments have shown, rolling updates of brokers causes disruption. We expected that when splitting the gateway from the broker, the disruption would be isolated and reduced. In addition, we expected that a difference Kubernetes service might help as well to reduce the impact.
 
 ### Actual
 
 We ran the experiment in several runs, named A to J. The table below lists them, and the [results at a glance](#results-at-a-glance) show them in one chart. We guide you through our analysis step by step: each run excluded one suspect, and we end with the root cause.
-
-#### How we got there
 
 | Run | Gateway, Service | Change under test | Broker restart, lowest sample (broker / client) | Gateway restart |
 | --- | --- | --- | --- | --- |
