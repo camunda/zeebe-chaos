@@ -296,6 +296,9 @@ spec:
             # the mounted broker config binds an empty node id to an int
             - name: VALUES_ORCHESTRATION_NODE_ID
               value: "100"
+            # the mounted broker config builds the contact points from it: camunda-0.camunda:26502 and so on
+            - name: K8S_SERVICE_NAME
+              value: camunda
             - name: ZEEBE_GATEWAY_CLUSTER_MEMBERID
               valueFrom: { fieldRef: { fieldPath: metadata.name } }
             - name: ZEEBE_GATEWAY_CLUSTER_HOST
@@ -339,7 +342,7 @@ spec:
 Things to know when you copy this:
 
 - **The gateway reuses the broker configuration.** It mounts the ConfigMap `camunda-configuration` and the secret `camunda-credentials`, which only works with the release name and `fullnameOverride` set to `camunda`.
-- **Two overrides are needed.** The mounted broker `application.yaml` activates the broker profile and binds an empty node id to an int, so the gateway sets `SPRING_PROFILES_ACTIVE=consolidated-auth` and `VALUES_ORCHESTRATION_NODE_ID=100`. The `StandaloneGateway` main class sets the profiles `gateway,standalone` itself.
+- **Three overrides are needed.** The mounted broker `application.yaml` activates the broker profile, binds an empty node id to an int, and builds the initial contact points from `${K8S_SERVICE_NAME}`. The gateway therefore sets `SPRING_PROFILES_ACTIVE=consolidated-auth`, `VALUES_ORCHESTRATION_NODE_ID=100` and `K8S_SERVICE_NAME=camunda`, the headless Service of the brokers. The `StandaloneGateway` main class sets the profiles `gateway,standalone` itself.
 - **Legacy property warnings are cosmetic.** `ZEEBE_GATEWAY_CLUSTER_HOST` and `ZEEBE_GATEWAY_CLUSTER_MEMBERID` should be `CAMUNDA_CLUSTER_NETWORK_HOST` and `CAMUNDA_CLUSTER_GATEWAY_ID`.
 - **The gateways also run the schema initialization.** It retried 6 times on start and then stopped. Whether that races with the exporter we did not verify.
 - **The rollout strategy is the default `RollingUpdate`** (`maxSurge 25%`, `maxUnavailable 25%`). For 3 replicas one new pod comes first and none goes down before. A new pod was Ready after about 30 seconds.
