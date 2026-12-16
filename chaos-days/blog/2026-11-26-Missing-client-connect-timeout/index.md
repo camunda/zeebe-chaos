@@ -29,6 +29,8 @@ The [chart and table of all runs](#results-at-a-glance) have the numbers. All re
 
 ## Chaos Experiment
 
+We restarted the gateways and brokers of SM 8.10 clusters under a realistic load and watched what the job workers did. The load was the `realistic` scenario at about 150 job completions per second. We changed one thing per cluster: the kind of gateway, the Kubernetes Service the clients use, the `minReadySeconds` of the brokers, a `preStop` sleep on the gateways, and the client code. Each change excludes one suspect. After every restart we looked at how long the job completions per second stayed low.
+
 ### Setup
 
 #### Standalone gateway as an extra manifest
