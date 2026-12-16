@@ -130,7 +130,7 @@ We ran the experiment in several runs, named A to J. The table below lists them,
 | I | embedded, headless | 10 s connect timeout and brokers `minReadySeconds=90` | 22% / 30%, no stall | part of the broker restart |
 | J | embedded, headless | brokers `minReadySeconds=90` | below 50% for about 8 minutes, 0% at the lowest | part of the broker restart |
 
-##### Broker or Gateway?
+#### Broker or Gateway?
 
 We started with the standalone gateway, so that the gateway restart is separate from the broker restart.
 
@@ -138,18 +138,18 @@ The broker restart without `minReadySeconds` (Run B) went down to 3% on the brok
 
 Then we restarted the three gateways. Both runs stalled for about 6 minutes, with 0 jobs per second, while all 8 pods were Ready the whole time. That was expected for Run A, because `minReadySeconds` was only set on the broker StatefulSet. We concluded that the stall is caused by the gateway restart itself, and the delay between brokers does not help against it.
 
-##### ClusterIP Service in front of the gateways?
+#### ClusterIP Service in front of the gateways?
 
 The cluster for Run C is identical, except for a ClusterIP Service in front of the gateways. The same gateway restart cost one 30 second sample about 6% below the baseline (lowest 94% on both sides), against 6 minutes at zero with the headless Service. kube-proxy normally forwards a new connection to a live pod, and the client only sees one address. Our assumption was that the stall comes from the pod addresses the client resolves with the headless Service.
 
-##### Is the gateway stopping without draining?
+#### Is the gateway stopping without draining?
 
 During investigation and observation, we noticed that the gateway stops very quickly (1.2s) after receiving the delete signal.
 We added a `preStop` sleep of 5 seconds (`lifecycle.preStop.sleep.seconds: 5`) to the gateway container, just to explore this further.
 
 Both gateway rollouts stopped the workload for about 6 minutes (Run D): the first one with the old pods, which had no sleep, the second one with the 5 second sleep. The sleep keeps the old pod alive 5 seconds longer, but it did not help, because the clients still try the addresses of the deleted pods once they are gone.
 
-##### What does the client do during the stall? (Runs B and E)
+#### What does the client do during the stall? (Runs B and E)
 
 At the end of the stall in Run B the starter logged
 
@@ -168,7 +168,7 @@ In another run (Run E) we read the `/proc/net/tcp` table of the worker pod every
 
 This moved the suspicion from the gateway to the client: it keeps trying dead addresses for minutes.
 
-##### A connect timeout in the client (Run F)
+#### A connect timeout in the client (Run F)
 
 Based on the finding above, we introduced a connect timeout in the client to prevent it from hanging on dead addresses for minutes.
 
@@ -176,7 +176,7 @@ Run F is the cluster of Run B with a client that has a connect timeout of 10 sec
 
 The broker restart in the same run was noisy: 50% on the broker side and 82% on the client side at worst.
 
-##### Embedded gateway again (Runs G to J)
+#### Embedded gateway again (Runs G to J)
 
 On the embedded gateway the broker restart is also the gateway restart. Without the fix (Runs G and G2, the second one with socket sampling) the workload sat at about 0 for about 6.5 minutes, with no warning or error in the starter and worker logs. The worker held connects in `SYN_SENT` to old broker addresses, one old address after the other, the same pattern as in Run E. So for clients without the fix, the embedded gateway behaves like the standalone gateway behind a headless Service.
 
