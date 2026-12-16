@@ -33,7 +33,7 @@ The [results at a glance](#results-at-a-glance) show the chart of all runs. All 
 
 We restarted the gateways and brokers of SM 8.10 clusters under a realistic load and watched what the job workers did. The load was the `realistic` scenario at about 150 job completions per second. Most of the time we changed one thing per cluster: the kind of gateway, the Kubernetes Service the clients use, the `minReadySeconds` of the brokers, a `preStop` sleep on the gateways, and the client code. Each change excludes one suspect. After every restart we looked at how long the job completions per second stayed low.
 
-### Setup 
+### Setup
 
 Our load test environment consisted of the components and configurations listed below:
 
@@ -43,9 +43,6 @@ Our load test environment consisted of the components and configurations listed 
 - **Secondary storage:** Elasticsearch 8.18.0. Optimize and the read benchmarks were off. Identity with Keycloak, OIDC and authorizations enabled.
 - **Workload:** the `realistic` scenario at about 150 job completions per second. Starter and worker use REST (`CAMUNDA_CLIENT_PREFER_REST_OVER_GRPC=true`). Job streaming is disabled (`CAMUNDA_CLIENT_WORKER_DEFAULTS_STREAM_ENABLED=false`), so the worker long polls.
 - **Client DNS settings:** none. `useClientSideLoadBalancing` is not enabled, and there is no JVM DNS cache setting in the pods.
-
-
-
 
 #### Embedded and standalone gateway
 
@@ -112,7 +109,6 @@ The rolling restart of the brokers is absorbed by the replication, and the job w
 
 We ran the experiment in several runs, named A to J. The table below lists them, and the [results at a glance](#results-at-a-glance) show them in one chart. We guide you through our analysis step by step: each run excluded one suspect, and we end with the root cause.
 
-
 #### How we got there
 
 | Run | Gateway, Service | Change under test | Broker restart, lowest sample (broker / client) | Gateway restart |
@@ -131,7 +127,7 @@ We ran the experiment in several runs, named A to J. The table below lists them,
 
 ##### Broker or Gateway?
 
-We started with the standalone gateway, so that the gateway restart is separate from the broker restart. 
+We started with the standalone gateway, so that the gateway restart is separate from the broker restart.
 
 The broker restart without `minReadySeconds` (Run B) went down to 3% on the broker side and 16% on the client side. Without the delay the next pod went down as soon as the previous one was Ready, so two brokers were likely unavailable together. With `minReadySeconds=90` (Run A) each pod cost one or two samples, and the client side stayed at 89% or above.
 
@@ -141,7 +137,7 @@ Then we restarted the three gateways. Both runs stalled for about 6 minutes, wit
 
 The cluster for Run C is identical, except for a ClusterIP Service in front of the gateways. The same gateway restart cost one 30 second sample about 6% below the baseline (lowest 94% on both sides), against 6 minutes at zero with the headless Service. kube-proxy normally forwards a new connection to a live pod, and the client only sees one address. Assumption here was that the stall comes from the pod addresses the client resolves with the headless Service.
 
-##### Is the gateway stopping without draining? 
+##### Is the gateway stopping without draining?
 
 During investigation and observation, we noticed that the gateway stops very quickly (1.2s) after receiving the delete signal.
 We added a `preStop` sleep of 5 seconds (`lifecycle.preStop.sleep.seconds: 5`) to the gateway container, just to explore this further.
@@ -150,7 +146,7 @@ Both gateway rollouts stopped the workload for about 6 minutes (Run D): the firs
 
 ##### What does the client do during the stall? (Runs B and E)
 
-At the end of the stall in Run B the starter logged 
+At the end of the stall in Run B the starter logged
 
 ```sh
 HttpHostConnectException: Connect to http://camunda-sgw:8080 [camunda-sgw/<ip1>, camunda-sgw/<ip2>, camunda-sgw/<ip3>] failed: Connection timed out (connect failed)
@@ -171,7 +167,7 @@ This moved the suspicion from the gateway to the client: it keeps trying dead ad
 
 Based on the finding above, we introduced a connect timeout in the client to prevent it from hanging on dead addresses for minutes.
 
-Run F is the cluster of Run B with a client that has a connect timeout of 10 seconds. The gateway restart no longer stalled. A dip of about 2 minutes was left, with at least 52% of the baseline on the broker side and 56% on the client side, followed by a catch-up above the baseline. 
+Run F is the cluster of Run B with a client that has a connect timeout of 10 seconds. The gateway restart no longer stalled. A dip of about 2 minutes was left, with at least 52% of the baseline on the broker side and 56% on the client side, followed by a catch-up above the baseline.
 
 The broker restart in the same run was noisy: 50% on the broker side and 82% on the client side at worst.
 
@@ -182,7 +178,6 @@ On the embedded gateway the broker restart is also the gateway restart. Without 
 With the 10 second connect timeout but without the delay (Run H), the broker restart dropped to 5% and stayed below 50% for about 5 minutes, but not at zero. Run H started at about 170 per second with a small backlog. With `minReadySeconds=90` but without the fix (Run J), the rate stayed below 50% for about 8 minutes. With both (Run I) there was no stall, and the lowest sample was 22%.
 
 The `minReadySeconds` flag spaces the pod restarts, but every restarted gateway leaves dead addresses behind, so a client without a connect timeout still sits in connect for minutes after the first pod. The timeout makes a dead address fail fast, and the flag keeps the next gateway from going down before the client has recovered. Only the two together avoided the large dip in these runs.
-
 
 ## Root cause: Hang connection during rolling restart
 
@@ -216,7 +211,6 @@ The chain, supported by Runs B, E, F and G2:
 
 The other runs fit the chain. With the ClusterIP Service kube-proxy normally points at a live pod, so there is no stall (Run C). A `preStop` sleep keeps the old pod alive a few seconds longer but does not stop the clients from trying it after it is gone (Run D). A 10 second connect timeout makes each dead address cost 10 seconds instead of 127 (Run F).
 
-
 ### Why gRPC and the starter are less affected
 
 This part comes from reading the code:
@@ -227,25 +221,21 @@ This part comes from reading the code:
 - **Job streaming:** a worker with streaming enabled was less affected in earlier tests. gRPC has a connect timeout, and the worker consumes jobs differently, pushed over a stream instead of polled.
 - **gRPC is not free either.** In earlier load tests on 8.10 with embedded gateways (not part of this post, not reproduced here) we saw gRPC long polling go to 0 for about 3 minutes and job streaming drop to 17 process instances per second during a restart. We did not separate the client side from the broker side there.
 
-
 ### Results at a glance
 
 The chart shows the job completions per second of all nine runs: broker side solid, client side dashed. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways.
 
- The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they can differ by a few points from the numbers in the table above.
+The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they can differ by a few points from the numbers in the table above.
 
 ![Job completions per second of all nine runs, without (top two rows) and with the 10 second connect timeout (bottom row)](restart-comparison-3col.png)
 
-
 The chart shows that the connect timeout fix clearly improves the job completion rate during restarts, because a dead pod address now costs 10 seconds instead of minutes. With the fix, the restart of the standalone gateways also dipped less than the restart of the embedded gateways, which restarts the brokers too. A likely reason is the rolling strategy: a Deployment can surge a new pod before it removes an old one ([Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.), [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). We did not isolate this, and without the fix both setups stalled alike. Together with the fix, `minReadySeconds` also reduced the impact on the embedded gateway. Without the fix it did not help (Run J).
-
 
 ## Found Bugs
 
 - [The Java client REST path has no connect timeout](https://github.com/camunda/camunda/issues/71329), so one dead pod address stalls the job worker for minutes. The [fix](https://github.com/camunda/camunda/pull/71224) is merged into main and backported to [8.8](https://github.com/camunda/camunda/pull/72187), [8.9](https://github.com/camunda/camunda/pull/72188) and [8.10](https://github.com/camunda/camunda/pull/72189). It adds a connect timeout of 10 seconds by default, configurable with `CamundaClientBuilder#connectTimeout(Duration)`, the property `camunda.client.connectTimeout`, the environment variable `CAMUNDA_CONNECT_TIMEOUT`, and `camunda.client.connect-timeout` in the Spring Boot starter. Zero disables the limit. The timeout applies per resolved address, so with N dead addresses one request can still take N times 10 seconds. It also limits the TLS handshake that follows, which had a 3 minute limit before.
 - A [follow-up](https://github.com/camunda/camunda/pull/72270) limits the value to 1 hour, because a huge value made every request fail at once (httpcore5 overflows the connect deadline, [issue](https://github.com/camunda/camunda/issues/72268)). The same overflow exists for `defaultRequestTimeout` ([issue](https://github.com/camunda/camunda/issues/72269)).
 - [The gRPC connect timeout is not configurable](https://github.com/camunda/camunda/issues/71330), and gRPC job workers lose throughput for minutes during planned restarts. Whether that is the client side or the broker side is open.
-
 
 ## Recommendations and next steps
 
