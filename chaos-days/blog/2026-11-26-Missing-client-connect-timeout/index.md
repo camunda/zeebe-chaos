@@ -127,7 +127,7 @@ We ran the experiment in several runs, named A to J. The table below lists them,
 | G2 | embedded, headless | none, repeat of G with socket sampling | 0% / 0%, about 6.5 min at zero | part of the broker restart |
 | H | embedded, headless | clients with a 10 s connect timeout | 5% / 7%, about 8 min at 30 to 40% | part of the broker restart |
 | I | embedded, headless | 10 s connect timeout and brokers `minReadySeconds=90` | 22% / 30%, no stall | part of the broker restart |
-| J | embedded, headless | brokers `minReadySeconds=90` | 0 to 36/s for about 7 min | part of the broker restart |
+| J | embedded, headless | brokers `minReadySeconds=90` | below 50% for about 8 minutes, 0% at the lowest | part of the broker restart |
 
 ##### Broker or Gateway?
 
