@@ -46,7 +46,7 @@ Our load test environment consisted of the components and configurations listed 
 
 #### Embedded and standalone gateway
 
-The self-managed (SM) differs from our SaaS setup. The Camunda Helm chart deploys the orchestration cluster as one StatefulSet, and the gateway is embedded in each broker. This is to reduce complexity, and since 8.8 we have no standalone gateway deployment anymore in the chart. A rolling restart of the brokers therefore also restarts every gateway the clients talk to.
+SM differs from our SaaS setup. The Camunda Helm chart deploys the orchestration cluster as one StatefulSet, and the gateway is embedded in each broker. This is to reduce complexity, and since 8.8 we have no standalone gateway deployment anymore in the chart. A rolling restart of the brokers therefore also restarts every gateway the clients talk to.
 
 To separate the two again, we added a standalone gateway through the supported `global.extraManifests` value: a Deployment `camunda-sgw` with 3 replicas and a Service in front of it. The brokers keep their embedded gateways, but they get no client traffic in that setup. In the [appendix](#appendix-the-standalone-gateway-manifest) the manifest is provided.
 
@@ -135,7 +135,7 @@ Then we restarted the three gateways. Both runs stalled for about 6 minutes, wit
 
 ##### ClusterIP Service in front of the gateways?
 
-The cluster for Run C is identical, except for a ClusterIP Service in front of the gateways. The same gateway restart cost one 30 second sample about 6% below the baseline (lowest 94% on both sides), against 6 minutes at zero with the headless Service. kube-proxy normally forwards a new connection to a live pod, and the client only sees one address. Assumption here was that the stall comes from the pod addresses the client resolves with the headless Service.
+The cluster for Run C is identical, except for a ClusterIP Service in front of the gateways. The same gateway restart cost one 30 second sample about 6% below the baseline (lowest 94% on both sides), against 6 minutes at zero with the headless Service. kube-proxy normally forwards a new connection to a live pod, and the client only sees one address. Our assumption was that the stall comes from the pod addresses the client resolves with the headless Service.
 
 ##### Is the gateway stopping without draining?
 
@@ -179,7 +179,7 @@ With the 10 second connect timeout but without the delay (Run H), the broker res
 
 The `minReadySeconds` flag spaces the pod restarts, but every restarted gateway leaves dead addresses behind, so a client without a connect timeout still sits in connect for minutes after the first pod. The timeout makes a dead address fail fast, and the flag keeps the next gateway from going down before the client has recovered. Only the two together avoided the large dip in these runs.
 
-## Root cause: Hang connection during rolling restart
+## Root cause: hanging connections during rolling restarts
 
 ```mermaid
 sequenceDiagram
@@ -240,7 +240,7 @@ The chart shows that the connect timeout fix clearly improves the job completion
 ## Recommendations and next steps
 
 - **Document the client connect timeout and give gRPC the same.** The REST fix is merged and backported to all affected versions. The setting still needs documenting ([docs issue](https://github.com/camunda/camunda-docs/issues/11013)), and gRPC needs a configurable connect timeout instead of Netty's fixed 30 seconds.
-- **Set `minReadySeconds` in SM as well.** It improved the broker restart on the standalone gateway on its own (Run A against Run B), and on the embedded gateway together with the client fix (Run I). The price is a rollout of about twice the time. Related issue see [here](https://github.com/camunda/camunda-platform-helm/issues/8047)
+- **Set `minReadySeconds` in SM as well.** It improved the broker restart on the standalone gateway on its own (Run A against Run B), and on the embedded gateway together with the client fix (Run I). The price is a rollout of about twice the time. Related issue see [here](https://github.com/camunda/camunda-platform-helm/issues/8047).
 - **Consider a standalone gateway as an optional SM deployment**, enabled by a flag. It splits the responsibilities of gateway and broker, and a broker restart then no longer restarts the gateways the clients talk to. With the connect timeout fix this reduced the dip in our runs; without it both setups stalled alike. Related issue see [here](https://github.com/camunda/camunda-platform-helm/issues/8048).
 - **Look into a `preStop` configuration for the SM gateway pods.** We rolled one out to SaaS after we found connection issues with deleted gateway pods on node preemption. On its own it did not change this stall (Run D), so it complements the connect timeout, it does not replace it.
 
