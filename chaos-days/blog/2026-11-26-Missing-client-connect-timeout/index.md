@@ -225,7 +225,7 @@ This part comes from reading the code:
 - **gRPC is not free either.** In earlier load tests on 8.10 with embedded gateways (not part of this post, not reproduced here) we saw gRPC long polling go to 0 for about 3 minutes and job streaming drop to 17 PI/s during a restart. We did not separate the client side from the broker side there.
 
 
-## Results at a glance
+### Results at a glance
 
 The chart shows the job completions per second of all nine runs: broker side solid, client side dashed. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways.
 
