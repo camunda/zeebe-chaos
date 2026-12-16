@@ -234,7 +234,7 @@ The chart shows the job completions per second of all nine runs: broker side sol
 ![Job completions per second of all nine runs, without (top two rows) and with the 10 second connect timeout (bottom row)](restart-comparison-3col.png)
 
 
-What shows clearly here that the connection timeout fix significantly improves the job completion rate during restarts, reducing the impact of dead pod addresses on the client side. In addition, standalone gateways help to further mitigate the impact of restarts (note [difference of deployment restarts](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.) and [statefulset restarts](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). Inpact on embedded gateway rolling restart can also be mitigated by `minReadySeconds`.
+The chart shows that the connect timeout fix clearly improves the job completion rate during restarts, because dead pod addresses no longer block the client. With the fix, the restart of the standalone gateways also dipped less than the restart of the embedded gateways, which restarts the brokers too. A likely reason is the rolling strategy: a Deployment can surge a new pod before it removes an old one ([Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.), [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). We did not isolate this, and without the fix both setups stalled alike. The impact on the embedded gateway can also be reduced with `minReadySeconds`.
 
 
 ### Found Bugs
