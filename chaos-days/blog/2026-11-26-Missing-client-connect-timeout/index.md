@@ -240,14 +240,14 @@ The chart shows the job completions per second of all nine runs: broker side sol
 The chart shows that the connect timeout fix clearly improves the job completion rate during restarts, because a dead pod address now costs 10 seconds instead of minutes. With the fix, the restart of the standalone gateways also dipped less than the restart of the embedded gateways, which restarts the brokers too. A likely reason is the rolling strategy: a Deployment can surge a new pod before it removes an old one ([Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.), [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). We did not isolate this, and without the fix both setups stalled alike. Together with the fix, `minReadySeconds` also reduced the impact on the embedded gateway. Without the fix it did not help (Run J).
 
 
-### Found Bugs
+## Found Bugs
 
 - [The Java client REST path has no connect timeout](https://github.com/camunda/camunda/issues/71329), so one dead pod address stalls the job worker for minutes. The [fix](https://github.com/camunda/camunda/pull/71224) is merged into main and backported to [8.8](https://github.com/camunda/camunda/pull/72187), [8.9](https://github.com/camunda/camunda/pull/72188) and [8.10](https://github.com/camunda/camunda/pull/72189). It adds a connect timeout of 10 seconds by default, configurable with `CamundaClientBuilder#connectTimeout(Duration)`, the property `camunda.client.connectTimeout`, the environment variable `CAMUNDA_CONNECT_TIMEOUT`, and `camunda.client.connect-timeout` in the Spring Boot starter. Zero disables the limit. The timeout applies per resolved address, so with N dead addresses one request can still take N times 10 seconds. It also limits the TLS handshake that follows, which had a 3 minute limit before.
 - A [follow-up](https://github.com/camunda/camunda/pull/72270) limits the value to 1 hour, because a huge value made every request fail at once (httpcore5 overflows the connect deadline, [issue](https://github.com/camunda/camunda/issues/72268)). The same overflow exists for `defaultRequestTimeout` ([issue](https://github.com/camunda/camunda/issues/72269)).
 - [The gRPC connect timeout is not configurable](https://github.com/camunda/camunda/issues/71330), and gRPC job workers lose throughput for minutes during planned restarts. Whether that is the client side or the broker side is open.
 
 
-### Recommendations and next steps
+## Recommendations and next steps
 
 - **Document the client connect timeout and give gRPC the same.** The REST fix is merged and backported to all affected versions. The setting still needs documenting ([docs issue](https://github.com/camunda/camunda-docs/issues/11013)), and gRPC needs a configurable connect timeout instead of Netty's fixed 30 seconds.
 - **Set `minReadySeconds` in SM as well.** It improved the broker restart on the standalone gateway on its own (Run A against Run B), and on the embedded gateway together with the client fix (Run I). The price is a rollout of about twice the time. Related issue see [here](https://github.com/camunda/camunda-platform-helm/issues/8047)
