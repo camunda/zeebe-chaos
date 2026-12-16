@@ -179,6 +179,16 @@ With the 10 second connect timeout but without the delay (Run H), the broker res
 
 The `minReadySeconds` flag spaces the pod restarts, but every restarted gateway leaves dead addresses behind, so a client without a connect timeout still sits in connect for minutes after the first pod. The timeout makes a dead address fail fast, and the flag keeps the next gateway from going down before the client has recovered. Only the two together avoided the large dip in these runs.
 
+### Results at a glance
+
+The chart shows the job completions per second of all nine runs: broker side solid, client side dashed. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways.
+
+The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they can differ by a few points from the numbers in the table above.
+
+![Job completions per second of all nine runs, without (top two rows) and with the 10 second connect timeout (bottom row)](restart-comparison-3col.png)
+
+The chart shows that the connect timeout fix clearly improves the job completion rate during restarts, because a dead pod address now costs 10 seconds instead of minutes. With the fix, the restart of the standalone gateways also dipped less than the restart of the embedded gateways, which restarts the brokers too. A likely reason is the rolling strategy: a Deployment can surge a new pod before it removes an old one ([Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.), [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). We did not isolate this, and without the fix both setups stalled alike. Together with the fix, `minReadySeconds` also reduced the impact on the embedded gateway. Without the fix it did not help (Run J).
+
 ## Root cause: hanging connections during rolling restarts
 
 ```mermaid
@@ -220,16 +230,6 @@ This part comes from reading the code:
 - **The starter has many requests in flight.** It creates instances at a fixed rate, with up to `maxInFlightRequests` requests in flight. A request hangs only when its connect picks a dead address first, the others use pooled connections or live addresses. The worker has exactly one outstanding poll, so one hung connect stops all activation.
 - **Job streaming:** a worker with streaming enabled was less affected in earlier tests. gRPC has a connect timeout, and the worker consumes jobs differently, pushed over a stream instead of polled.
 - **gRPC is not free either.** In earlier load tests on 8.10 with embedded gateways (not part of this post, not reproduced here) we saw gRPC long polling go to 0 for about 3 minutes and job streaming drop to 17 process instances per second during a restart. We did not separate the client side from the broker side there.
-
-### Results at a glance
-
-The chart shows the job completions per second of all nine runs: broker side solid, client side dashed. The top two rows are the six runs with clients without the fix, the bottom row the three runs with the 10 second connect timeout. Blue titles are standalone gateways, purple titles embedded gateways.
-
-The grey areas mark the restarts, and the dotted line is the load of about 150 jobs per second. Values above it are catch-up of jobs that piled up. The x axis counts minutes from the start of the first restart. The chart's percentages are relative to 150 per second, so they can differ by a few points from the numbers in the table above.
-
-![Job completions per second of all nine runs, without (top two rows) and with the 10 second connect timeout (bottom row)](restart-comparison-3col.png)
-
-The chart shows that the connect timeout fix clearly improves the job completion rate during restarts, because a dead pod address now costs 10 seconds instead of minutes. With the fix, the restart of the standalone gateways also dipped less than the restart of the embedded gateways, which restarts the brokers too. A likely reason is the rolling strategy: a Deployment can surge a new pod before it removes an old one ([Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#:~:text=Kubernetes%20doesn%27t%20count,terminating%20Pods%20expires.), [StatefulSet](https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/#rolling-updates)). We did not isolate this, and without the fix both setups stalled alike. Together with the fix, `minReadySeconds` also reduced the impact on the embedded gateway. Without the fix it did not help (Run J).
 
 ## Found Bugs
 
