@@ -162,7 +162,7 @@ In another run (Run E) we read the `/proc/net/tcp` table of the worker pod every
 
 - **Before:** about 30 established connections to the gateways, none in `SYN_SENT`.
 - **Within seconds of the first gateway going away**, the worker had no established connection to any gateway, and 5 in `SYN_SENT` to a pod that had just been deleted.
-- **Waves:** it moved on to the next old address, 136 to 138 seconds apart in our samples. That is a bit more than the 127 seconds the Linux SYN retries take (see below).
+- **Waves:** it moved on to the next old address, 136 to 138 seconds apart in our samples. That is a bit more than the 127 seconds that the Linux default of 6 SYN retries takes.
 - **30 established connections to the new gateways**: The stall lasted close to 7 minutes.
 
 This moved the suspicion from the gateway to the client: it keeps trying dead addresses for minutes.
