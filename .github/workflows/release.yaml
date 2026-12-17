@@ -10,7 +10,7 @@ on:
         default: 'zbchaos-v1.X.0'
 
 env:
-  GO_VERSION: 1.26
+  GO_VERSION: 1.27
 
 jobs:
  go-release:
