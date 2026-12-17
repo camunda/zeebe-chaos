@@ -13,9 +13,9 @@ authors:
 
 # Chaos Day Summary
 
-Our daily load test had a puzzling pattern: the same test, on the same build, with the same configuration, sometimes ran clean and sometimes got stuck at 40 to 50% rejected requests (tracked in [camunda/camunda#68316](https://github.com/camunda/camunda/issues/68316)). Several things contributed. This chaos day focuses on one of them, because it can affect other workloads too: **GKE `n2` machines come in a fast and a slow class**.
+In November 2026, our daily load test had a puzzling pattern: the same test, on the same build, with the same configuration, sometimes ran clean and sometimes got stuck at 40 to 50% rejected requests (tracked in [camunda/camunda#68316](https://github.com/camunda/camunda/issues/68316)). Several things contributed. This chaos day focuses on one of them, because it can affect other workloads too: **GKE `n2` machines come in a fast and a slow class**.
 
-**TL;DR;** Fresh GKE `n2` nodes without a minimum CPU platform come in a fast and a slow class. Both report the same CPU model, flags, and platform, and no steal time. The slow class reaches roughly 37% of the speed in a `sysbench` CPU benchmark. Google confirmed that the platform assignment is automatic and depends on availability, so which node you get is effectively random. Pinning the pool to Ice Lake with `min_cpu_platform` removed the slow class in every probe we ran.
+**TL;DR;** Fresh GKE `n2` nodes without a minimum CPU platform come in a fast and a slow class that report the same CPU model, flags, platform, and no steal time. The slow class reaches roughly 37% of the speed in a `sysbench` CPU benchmark, and which class you get depends on availability. Pinning the pool to Ice Lake with `min_cpu_platform` removed the slow class in every probe we ran.
 
 <!--truncate-->
 
@@ -43,7 +43,7 @@ The first four steps explained some runs, but not all of them. The slow broker h
 
 #### Two classes of the same machine
 
-We ran `sysbench` on fresh, idle `n2-standard-4` nodes and found two distinct classes. The slow class also showed up on idle on-demand nodes of our stable pool, so it is not specific to Spot. The figure below shows 18 fresh nodes from two probe rounds, the table the 12 nodes we checked in detail.
+We ran `sysbench` on fresh, idle `n2-standard-4` nodes and found two distinct classes. The slow class also showed up on idle on-demand nodes of our stable pool, so it is not specific to Spot. The table shows the 12 fresh nodes we checked in detail.
 
 | | Fast class | Slow class |
 |---|---|---|
@@ -68,9 +68,11 @@ On the 12 fresh nodes we checked in detail, 5 were fast and 7 were slow. A scan 
 
 ![Sysbench results of fast and slow nodes](sysbench-classes.svg)
 
+The figure adds a second probe round, so it shows 18 fresh nodes, 9 in each class.
+
 #### Why does this happen?
 
-The Google documentation lists two CPU platforms for `n2`: Cascade Lake and Ice Lake. By default Cascade Lake is used up to 80 vCPUs. We asked Google, and they confirmed that without `min_cpu_platform` the setting stays `AUTOMATIC`, which gives Cascade Lake if it is available in the zone, and that the assignment depends on availability. Google's answer covers the assignment. Why two performance classes both report Cascade Lake is not explained, and we did not find out. What we know is that pinning Ice Lake removed the slow class in every probe.
+The Google documentation lists two CPU platforms for `n2`: Cascade Lake and Ice Lake. By default Cascade Lake is used up to 80 vCPUs. We asked Google, and they confirmed that without `min_cpu_platform` the setting stays `AUTOMATIC`, which gives Cascade Lake if it is available in the zone. They also said that different vCPU families can perform differently, and that this is normal. Google's answer covers the assignment, and to us the result looks random. Why two performance classes both report Cascade Lake is not explained, and we did not find out. What we know is that pinning Ice Lake removed the slow class in every probe.
 
 With `min_cpu_platform` set to Ice Lake, all 14 probes of a test pool were in the fast class. The `cpu MHz` reads about 2600.0, nothing like the other values, the platform is reported as Ice Lake, and `sysbench` reached 2502 to 2613 events, close to the fast Cascade Lake nodes.
 
@@ -82,16 +84,15 @@ Note that the `cpu MHz` detector is specific to Cascade Lake pools. On an Ice La
 
 After the pin, one cluster was still about 10% less efficient per CPU-second with 28% CPU throttling, with no event in its window and a normal CPU model, steal and heap. Its nodes were gone when we checked, so we could not run a node benchmark. In another verification cluster, a single broker was slow for hours and recovered on its own. It was a single sample each time and we could not prove a cause. Our best guess is noisy neighbors, which is suspected but not proven. The evidence is gone unless it is captured during the phase, so if it shows up again, capture a node benchmark, steal, and CPU pressure right then.
 
-## Conclusion
+## Results at a glance
 
 Identical clusters are only identical if the hosts are. A fresh GKE `n2` node can be fast or slow with the same CPU model, flags, and platform reported. It is one of the causes behind our stuck daily runs: the slow hosts explain the spread between brokers, while other parts of the test setup explain the rest.
 
+We only measured `n2-standard-4` and `n2-standard-8` in one region, and the effect depends on the workload. But any CPU-bound workload on `n2` nodes without `min_cpu_platform`, such as a Kubernetes cluster created with default settings, can land on the slow class and see the same unexplained difference between identical deployments.
+
+## Recommendations and next steps
+
 - Set `min_cpu_platform` for `n2` pools, or benchmark a sample of fresh nodes before you trust numbers from a new pool, zone, or machine type.
-- Pinning needs a node pool re-create and can reduce the zone capacity, so plan for it.
-- Check the cheap things first: backpressure, throttling, events, configuration, then the host.
-
-We only measured `n2-standard-4` and `n2-standard-8` in one region, and the effect depends on the workload, but any CPU-bound workload on `n2` nodes without `min_cpu_platform`, such as a Kubernetes cluster created with default settings, can land on the slow class and see the same unexplained difference between identical deployments.
-
-## Found Bugs and Follow-ups
-
-- [camunda/camunda#68316](https://github.com/camunda/camunda/issues/68316): the parent issue of the investigation.
+- Plan for the cost of pinning: GKE re-creates the node pool, and a minimum platform reduces the pool of available hardware, so capacity in a zone can be lower.
+- Consider newer machine families. For CPU-bound workloads Google recommends Gen4 VMs (`n4`, `n4d`, `n4a`, `c4`, `c4d`, `c4a`) and measured a better cost to performance ratio than `n2`. They need Hyperdisk instead of the older SSD persistent disks. We did not test them yet.
+- Check the cheap things first when identical clusters differ: backpressure, throttling, events, configuration, then the host.
