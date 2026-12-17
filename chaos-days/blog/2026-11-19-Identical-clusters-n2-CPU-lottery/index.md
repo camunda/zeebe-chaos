@@ -15,7 +15,7 @@ authors:
 
 In November 2026, our daily load test had a puzzling pattern: the same test, on the same build, with the same configuration, sometimes ran clean and sometimes got stuck at 40 to 50% rejected requests (tracked in [camunda/camunda#68316](https://github.com/camunda/camunda/issues/68316)). Several things contributed. This chaos day focuses on one of them, because it can affect other workloads too: **fresh GKE `n2` nodes can come in a fast and a slow class**.
 
-**TL;DR;** Fresh GKE `n2` nodes without a minimum CPU platform come in a fast and a slow class that report the same CPU model, flags, platform, and no steal time. The slow class reaches roughly 37% of the speed in a `sysbench` CPU benchmark, and without a minimum platform you cannot choose which class you get. Pinning the pool to Ice Lake with `min_cpu_platform` removed the slow class in every probe we ran.
+**TL;DR;** Fresh GKE `n2` nodes without a minimum CPU platform (we measured `n2-standard-4` and `n2-standard-8` in `europe-west1`) come in a fast and a slow class that report the same CPU model, flags, platform, and no steal time. The slow class reaches roughly 37% of the speed in a `sysbench` CPU benchmark, and without a minimum platform you cannot choose which class you get. Pinning the pool to Ice Lake with `min_cpu_platform` removed the slow class in every probe we ran.
 
 <!--truncate-->
 
@@ -33,7 +33,7 @@ Identical clusters should deliver identical throughput within a few percent. A c
 
 We worked through the same order every time, and it is worth keeping:
 
-1. **Cluster level.** Backpressure (dropped requests against received requests), CPU throttling per broker, processing latency. A pod with CPU request equal to limit can throttle and then looks like slow code.
+1. **Cluster level.** Backpressure (dropped requests against received requests), CPU throttling per broker, processing latency. A pod that runs at its CPU limit is throttled and then looks like slow code.
 2. **Events in the window.** Pod replacement, restart, leader change. After a failover one broker carries extra partitions and saturates, so the window is disturbed even though the hosts are fine.
 3. **Configuration.** The Helm values, node pool labels, and image tag against a good cluster.
 4. **Per broker.** In five clusters, the 4 partitions led by the slowest broker rejected about 50% of their requests, the 10 partitions led by the other brokers about 22%.
@@ -55,7 +55,7 @@ The result is in `sysbench` events per second, not Zeebe events. Compare nodes o
 
 | | Fast class | Slow class |
 |---|---|---|
-| `sysbench` CPU events | 2568 to 2599 | 967 to 975 |
+| `sysbench` CPU events per second | 2568 to 2599 | 967 to 975 |
 | `cpu MHz` in `/proc/cpuinfo` | exactly 2799.998 | 2800.204 to 2800.250 |
 | CPU model and flags in the guest | identical | identical |
 | CPU platform reported by GCE | `Intel Cascade Lake` | `Intel Cascade Lake` |
@@ -72,19 +72,19 @@ Two things stand out:
 grep -m1 'cpu MHz' /proc/cpuinfo
 ```
 
-On the 12 fresh nodes we checked in detail, 5 were fast and 7 were slow. A scan of 57 brokers in our running clusters found 44% (25 brokers) with the slow-class `cpu MHz` value. They processed about 30% fewer records per CPU-second (median 276 against 396), measured in one snapshot across different workloads. The share of slow nodes differed by zone and changed over time. Pinning five clusters to zone c, which had looked clean (0 of 4 benchmarked nodes slow), did not help: 0 of 5 recovered, and 4 of 5 had a slow node. An AMD `c3d` pool showed no slow class in 6 nodes.
+On the 12 fresh nodes we checked in detail, 5 were fast and 7 were slow. A scan of 57 brokers in our running clusters found 44% (25 brokers) with the slow-class `cpu MHz` value. They processed about 30% fewer records per CPU-second (median 276 against 396), measured in one snapshot across different workloads. The share of slow nodes differed by zone: on one day 7 of 10 benchmarked nodes in zone d were slow, against 1 of 12 in zone b and 0 of 4 in zone c. Pinning five clusters to zone c, which had looked clean, did not help: 0 of 5 recovered, and 4 of 5 had a slow node. An AMD `c3d` pool showed no slow class in 6 nodes.
 
 ![Sysbench results of fast and slow nodes](sysbench-classes.svg)
 
-The figure shows a separate, earlier probe of 18 fresh nodes, 9 in each class. It is not the same set as the table, so the ranges differ slightly, but it shows the same two classes.
+The figure shows two earlier probes with 23 fresh nodes, 14 fast and 9 slow, one dot per node. It is not the same set as the table, so the ranges differ slightly, but it shows the same two classes.
 
 #### Why does this happen?
 
-The Google documentation lists two CPU platforms for `n2`: Cascade Lake and Ice Lake. By default Cascade Lake is used up to 80 vCPUs. We asked Google, and they confirmed that without `min_cpu_platform` the setting stays `AUTOMATIC`, which gives Cascade Lake if it is available in the zone, and that a random assignment of CPU families is normal. They also said that different vCPU families can perform differently. Google's answer covers the platform assignment, and to us the result looks random. Why two performance classes both report Cascade Lake is not explained, and we did not find out. What we know is that pinning Ice Lake removed the slow class in every probe.
+The [Google documentation](https://docs.cloud.google.com/compute/docs/general-purpose-machines#n2_series) lists two CPU platforms for `n2`: Cascade Lake and Ice Lake. By default Cascade Lake is used up to 80 vCPUs. We asked Google, and they confirmed that without `min_cpu_platform` the setting stays `AUTOMATIC`, which gives Cascade Lake if it is available in the zone, and that a random assignment of CPU families is normal. They also said that different vCPU families can perform differently. Google's answer covers the platform assignment. Why two performance classes both report Cascade Lake is not explained, and we did not find out. Which class a node gets looks random to us. What we know is that pinning Ice Lake removed the slow class in every probe.
 
-With `min_cpu_platform` set to Ice Lake, all 14 probes of a test pool were in the fast class. The `cpu MHz` reads about 2600.0, nothing like the other values, the platform is reported as Ice Lake, and `sysbench` reached 2502 to 2613 events, close to the fast Cascade Lake nodes.
+With `min_cpu_platform` set to Ice Lake, all 14 probes of a test pool were in the fast class. The `cpu MHz` reads about 2600.0, nothing like the other values, the platform is reported as Ice Lake, and `sysbench` reached 2502 to 2613 events per second, close to the fast Cascade Lake nodes.
 
-We pinned all our `n2` node pools to Ice Lake on 2026-11-10. A node benchmark over all live nodes afterwards found no slow class.
+We pinned all our `n2` node pools to Ice Lake on 2026-11-10. On 2026-11-13, a `sysbench` run on the 138 live nodes (`n2-standard-4` and `n2-standard-8`, next to running brokers) found none near the slow class of about 980 events per second.
 
 Note that the `cpu MHz` detector is specific to Cascade Lake pools. On an Ice Lake pool, the value is about 2600 and the check does not separate classes.
 
@@ -96,11 +96,11 @@ After the pin, one cluster was still about 10% less efficient per CPU-second wit
 
 Identical clusters are only identical if the hosts are. A fresh GKE `n2` node can be fast or slow with the same CPU model, flags, and platform reported. It is one of the causes behind our stuck daily runs: the slow hosts explain the spread between brokers, while other parts of the test setup explain the rest.
 
-We only measured `n2-standard-4` and `n2-standard-8` in one region, and the effect depends on the workload. But any workload that is sensitive to CPU speed on `n2` nodes without `min_cpu_platform`, such as a Kubernetes cluster created with default settings, can land on the slow class and see the same unexplained difference between identical deployments.
+We only measured `n2-standard-4` and `n2-standard-8` in one region, and the effect depends on the workload. But a workload that behaves like the `sysbench` test on a GKE `n2` node pool without `min_cpu_platform` can land on the slow class and see the same unexplained difference between identical deployments.
 
 ## Recommendations and next steps
 
 - Set `min_cpu_platform` to Ice Lake for `n2` pools (a minimum of Cascade Lake still allows the slow class), or benchmark a sample of fresh nodes before you trust numbers from a new pool, zone, or machine type.
 - Plan for the cost of pinning: GKE re-creates the node pool to apply it. Google also points out that a minimum platform reduces the pool of available hardware, so capacity in a zone can be lower.
-- Consider newer machine families. For CPU-bound workloads Google recommends Gen4 VMs (`n4`, `n4d`, `n4a`, `c4`, `c4d`, `c4a`). In their tests the N4 family gave a better cost to performance ratio than N2, and the C4 family better performance. They need Hyperdisk instead of the older SSD persistent disks. We did not test them yet.
+- Consider newer machine families. For CPU-bound workloads Google recommends Gen4 VMs: the N4 variants (`n4`, `n4d`, `n4a`), or the C4 variants (`c4`, `c4d`, `c4a`) for better performance. In their tests N4 gave a better cost to performance ratio than N2. Gen4 VMs need Hyperdisk instead of the older SSD persistent disks. We did not test them yet.
 - Check the cheap things first when identical clusters differ: backpressure, throttling, events, configuration, then the host.
