@@ -45,6 +45,14 @@ The first four steps explained some runs, but not all of them. The slow broker h
 
 We ran `sysbench` on fresh, idle `n2-standard-4` nodes and found two distinct classes. The slow class also showed up on nearly idle on-demand nodes of our stable pool, so it is not specific to Spot. The table shows the 12 fresh nodes we checked in detail.
 
+We ran a one-thread CPU benchmark in an `alpine:3.20` pod on each node (`apk add sysbench`, zones of `europe-west1`):
+
+```bash
+sysbench cpu --threads=1 --time=15 run | grep 'events per second'
+```
+
+The result is in `sysbench` events per second, not Zeebe events. Compare nodes of the same machine type, and run it more than once, because the noise between runs on one node is noticeable.
+
 | | Fast class | Slow class |
 |---|---|---|
 | `sysbench` CPU events | 2568 to 2599 | 967 to 975 |
@@ -92,7 +100,7 @@ We only measured `n2-standard-4` and `n2-standard-8` in one region, and the effe
 
 ## Recommendations and next steps
 
-- Set `min_cpu_platform` for `n2` pools, or benchmark a sample of fresh nodes before you trust numbers from a new pool, zone, or machine type.
+- Set `min_cpu_platform` to Ice Lake for `n2` pools (a minimum of Cascade Lake still allows the slow class), or benchmark a sample of fresh nodes before you trust numbers from a new pool, zone, or machine type.
 - Plan for the cost of pinning: GKE re-creates the node pool to apply it. Google also points out that a minimum platform reduces the pool of available hardware, so capacity in a zone can be lower.
 - Consider newer machine families. For CPU-bound workloads Google recommends Gen4 VMs (`n4`, `n4d`, `n4a`, `c4`, `c4d`, `c4a`). In their tests the N4 family gave a better cost to performance ratio than N2, and the C4 family better performance. They need Hyperdisk instead of the older SSD persistent disks. We did not test them yet.
 - Check the cheap things first when identical clusters differ: backpressure, throttling, events, configuration, then the host.
