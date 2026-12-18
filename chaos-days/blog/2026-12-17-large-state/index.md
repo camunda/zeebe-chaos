@@ -59,7 +59,7 @@ In the daily stress test, the workers complete the jobs and the process instance
 
 ![Records not exported: chaos cluster on the left, daily stress test on the right](03-not-exported-vs-daily.png)
 
-As a side effect of the growing number of active instances, we also took a look at the recent "read-only" tests we added: they are run by k6 and are testing the Camunda API to run simple read requests. Here, we are running a search for active process instances and the larger state increases the search requests latency from \<50ms to over 200ms later on:
+As a side effect of the growing number of active instances, we also took a look at the recent "read-only" tests we added: k6 runs simple read requests against the Camunda API. Here, we run a search for active process instances, and the larger state increases the latency of the search requests from \<50 ms to over 200 ms later on:
 
 ![k6 data-read test: chaos cluster on the left, daily stress test on the right](04-search-latency-vs-daily.png)
 
@@ -80,7 +80,7 @@ Around 10:42, we restarted the workers, which then started to complete about 600
 
 ![Processing and exporting per partition, the red arrows mark the restart of the workers](18-processing-exporting-workers.png)
 
-However, the exporters were not able to keep up: within minutes, more than a million records waited for export on each partition. This is a similar behavior to what we originally saw when we compared with our daily stress test:
+However, the exporters were not able to keep up: within minutes, more than a million records waited for export on each partition. This is similar to what we originally saw when we compared with our daily stress test:
 
 ![Records not exported and not processed after the start of the workers](08-not-exported-workers.png)
 
@@ -88,14 +88,14 @@ When the workers restarted, the p99 latency of the search for active process ins
 
 ![k6 search latency after the start of the workers](07-search-latency-workers.png)
 
-We had a look at low level resource usage and we saw that when the workers were started, the brokers became quickly CPU throttled and close to 100% for about 20 minutes. This has an effect on the API of Camunda itself: in addition to the "search for active process instances" requests explained above, we are also making regular "create a new deployment" requests. In this case, we can see that:
+We had a look at low-level resource usage and we saw that when the workers were started, the brokers were quickly CPU throttled, close to 100%, for about 20 minutes. This has an effect on the API of Camunda itself: in addition to the "search for active process instances" requests explained above, we are also making regular "create a new deployment" requests. In this case, we can see that:
 
 * The p99 latency of the `POST /v2/deployments` requests went above 1 second during the same period:
   ![k6 latency of POST /v2/deployments](19-deployment-latency-percentiles.png)
 * The p99 processing duration of `PROCESS_INSTANCE_CREATION.CREATE` went up about 5 times:
   ![CPU throttling and record processing duration](09-cpu-throttling.png)
 
-After the workers started, the number of active instances went down but the disk usage kept growing, up to about 4 times. Looking a bit deeper into the metrics, we saw that the number of log segments per partition went up about 10 times: the brokers cannot compact these log segments while the exporters have not exported them to the secondary storage yet:
+After the workers started, the number of active instances went down but the disk usage grew up to about 4 times. Looking a bit deeper into the metrics, we saw that the number of log segments per partition went up about 10 times: the brokers cannot compact these log segments while the exporters have not exported them to the secondary storage yet:
 
 ![Active instances, disk usage, log segments and snapshot size](13-state-and-disk.png)
 
@@ -103,11 +103,11 @@ When the workers started, the snapshot of each partition was at its largest, abo
 
 ##### About "write amplification"
 
-We had a small digression on write amplification: we looked at why the exporters could not keep up and saw that the CPU usage of Elasticsearch was relatively high, and it was "really at its limits" since the workers started, when the rate of records to export about doubled:
+We had a small digression on write amplification: we looked at why the exporters could not keep up and saw that the CPU usage of Elasticsearch was relatively high, and it was "really at its limits" since the workers started, when the rate of records to export roughly doubled:
 
 ![CPU usage, CPU throttling and disk I/O of Elasticsearch](24-elasticsearch-load.png)
 
-We were a bit surprised to see the high 130 MB/s writes from Elasticsearch and then compared what the brokers process with what they write. The brokers wrote 4 to 6 times more records to their log than they processed:
+We were a bit surprised to see the high write rate of 130 MB/s from Elasticsearch and then compared what the brokers process with what they write. The brokers wrote 4 to 6 times more records to their log than they processed:
 
 ![Records processed, written and skipped by the brokers](25-throughput-overview.png)
 
@@ -120,13 +120,13 @@ Then, the exporters write the same data into several Elasticsearch indices, depe
 
 ---
 
-At about 11:15, about 30 minutes after their restart, we stopped the workers again to grow the state.
+At 11:15, about 30 minutes after their restart, we stopped the workers again to grow the state.
 
 The first broker experiments below happened while the workers were still running.
 
 ### Restarting a broker
 
-We then tried to experiment with stopping brokers while having the large state. The first experiment was only about restarting a broker.
+We then experimented with stopping brokers on the large state. The first experiment was only about restarting a broker.
 
 #### Expected
 
@@ -136,7 +136,7 @@ We were expecting the cluster to quickly recover with minimal disruption.
 
 At about 10:52, we deleted the pod `camunda-1` and during the restart, the throughput dropped for a short time:
 
-1. For the partition the pod was a leader for, the throughput decreased by about a third compared to before the restart.
+1. For the partition that the pod led, the throughput decreased by about a third compared to before the restart.
 2. For the other partitions, the impact was negligible.
 
 After the restart, `camunda-1` was a follower of all partitions: `camunda-0` took over the leadership of partition 2. We [added a new visualization](https://github.com/camunda/camunda/pull/73952) to see which broker is the leader for which partition:
@@ -145,7 +145,7 @@ After the restart, `camunda-1` was a follower of all partitions: `camunda-0` too
 
 ### Losing a broker's disk
 
-We also experimented with the "loss of a broker's disk" and what would be the impact of the large state on a brand new broker.
+We also experimented with the "loss of a broker's disk" and what the impact of the large state on a brand new broker would be.
 
 #### Expected
 
@@ -155,7 +155,7 @@ We were expecting the leaders to send their snapshots to the broker, and the clu
 
 At about 10:57, we deleted the volume `data-camunda-1` and the pod `camunda-1`. The snapshots were about 250 MB at that time. The leaders sent install requests to `camunda-1`, and the snapshot replication of each partition took about 10 seconds.
 
-The pod `camunda-1` stayed not ready for about 2 minutes.
+The pod `camunda-1` was not ready for about 2 minutes.
 
 ![Leader append rate and snapshot replication of camunda-1 and camunda-2](21-snapshot-replication.png)
 
@@ -165,7 +165,7 @@ The snapshot replication of `camunda-2` took about 15 seconds per partition, and
 
 ![Follower replication lag to camunda-1 and camunda-2](22-follower-replication-lag.png)
 
-After the restart of `camunda-2`, the backpressure of partition 1 went up to 100% for about 3 minutes, and the CPU throttling had spikes. The other partitions had no backpressure. During this time, the leadership of partition 1 moved to `camunda-1` for a short time, then to `camunda-0`. The new panel also shows it:
+After the restart of `camunda-2`, the backpressure of partition 1 went up to 100% for about 3 minutes, and the CPU throttling spiked. The other partitions had no backpressure. During this time, the leadership of partition 1 moved to `camunda-1` for a short time, then to `camunda-0`. The new panel also shows it:
 
 ![Partition leaders after the restart of camunda-2](23-partition-leaders-camunda-2.png)
 
@@ -181,7 +181,7 @@ A snapshot only grows with the active instances, so its size depends on [the pay
 
 ```
 snapshot size = payload size × active instances
-538 bytes × 1.2 million instances per partition ≈ 600 MiB
+538 bytes × 1.2 million instances per partition ≈ 600 MB
 ```
 
 This estimate almost matched the snapshot size of each partition that the dashboard reported at that time.
@@ -194,3 +194,20 @@ We don't know the maximum snapshot size yet. Once we know it, the same formula g
 | 5 KiB                | about 200,000    |
 
 An idea for a future Camunda hack day would be to experiment with a "sizing calculator" that could provide the cluster size information, partition count, disk size, etc. based on the process model, payload size and estimated number of active process instances.
+
+## Conclusion
+
+We did a short experiment to test how Camunda behaves when running with a large state containing more than 1 million active process instances.
+
+We simulated having many active instances by turning off our load test workers; turning them back on significantly increased the load on the cluster, but this was a consequence of the original simulation: the cluster and workers now have to catch up on all the pending instances.
+
+Operations that deal with all the active process instances, such as our synthetic test "search for active process instances", are slowed down by the large state as well.
+
+Restarting brokers or recreating a broker from an empty state has a relatively small impact on the cluster. Two things stood out:
+
+1. The recovery time depends on the size of the data: during recovery (with an empty broker), snapshots must be streamed to the new broker and the time until the broker becomes healthy again scales about linearly with the size of the snapshots, and thus the data on the disk.
+2. Restarting the leader of a partition has more impact than restarting a partition follower.
+
+Coming back to the original question, whether Camunda supports 250,000 or more active process instances, the result is positive: with small payloads, the cluster held more than 1 million active instances.
+
+The size of the state depends on the payload: many small instances are fine; many instances with larger payloads should be tested more carefully.
