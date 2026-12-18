@@ -2,11 +2,149 @@
 <feed xmlns="http://www.w3.org/2005/Atom">
     <id>https://camunda.github.io/zeebe-chaos/</id>
     <title>Zeebe Chaos Blog</title>
-    <updated>2026-11-26T00:00:00.000Z</updated>
+    <updated>2026-12-17T00:00:00.000Z</updated>
     <generator>https://github.com/jpmonette/feed</generator>
     <link rel="alternate" href="https://camunda.github.io/zeebe-chaos/"/>
     <subtitle>Zeebe Chaos Blog</subtitle>
     <icon>https://camunda.github.io/zeebe-chaos/img/zeebe-logo.png</icon>
+    <entry>
+        <title type="html"><![CDATA[Large state: more than a million active process instances]]></title>
+        <id>https://camunda.github.io/zeebe-chaos/2026/12/17/large-state</id>
+        <link href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state"/>
+        <updated>2026-12-17T00:00:00.000Z</updated>
+        <summary type="html"><![CDATA[Today Chris, Tanya and Jon looked at how a cluster behaves with a large state (many active process instances that do not complete). The question comes from Benchmark and document large-state / high concurrent process instance capacity (250k+ PIs) (#60651).]]></summary>
+        <content type="html"><![CDATA[<p>Today Chris, Tanya and Jon looked at how a cluster behaves with a large state (many active process instances that do not complete). The question comes from <a href="https://github.com/camunda/camunda/issues/60651" target="_blank" rel="noopener noreferrer" class="">Benchmark and document large-state / high concurrent process instance capacity (250k+ PIs) (#60651)</a>.</p>
+<p>We ran the <code>stress</code> scenario without workers, so that every created instance stayed active. We then did several experiments to get a better understanding of how large states could influence Camunda.</p>
+<p><strong>TL;DR:</strong></p>
+<ul>
+<li class="">Without workers, the cluster accumulated about 1 million active process instances per hour, with stable processing and exporting. The latency of the k6 "search for active process instances" test went up slowly, to a few hundred milliseconds.</li>
+<li class="">When the workers started, the brokers were CPU throttled at up to 100%. The exporters fell behind by more than a million records within minutes, and the p99 latency of the k6 deployment tests went above 1 second.</li>
+<li class="">A broker whose disk was deleted got its state back with a snapshot replication. The broker was not ready for a few minutes, and this time grows with the snapshot size.</li>
+<li class="">The partitions wrote 4 to 6 times more records to the log than they processed. Elasticsearch received even more documents.</li>
+</ul>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="chaos-experiment">Chaos Experiment<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#chaos-experiment" class="hash-link" aria-label="Direct link to Chaos Experiment" title="Direct link to Chaos Experiment" translate="no">​</a></h2>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="setup">Setup<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#setup" class="hash-link" aria-label="Direct link to Setup" title="Direct link to Setup" translate="no">​</a></h3>
+<p>The cluster ran in the namespace <code>c8-chaos-big-state</code> of our benchmark cluster:</p>
+<ul>
+<li class=""><strong>Cluster:</strong> 3 × Camunda brokers, 3 partitions, replication factor 3, 64 GiB SSD volume each, using Elasticsearch as the secondary storage</li>
+<li class=""><strong>Load:</strong> the <code>stress</code> scenario, which creates 300 process instances per second. Each instance gets the <a href="https://github.com/camunda/camunda/blob/main/load-tests/load-tester/src/main/resources/bpmn/typical_payload.json" target="_blank" rel="noopener noreferrer" class=""><code>typical_payload.json</code></a> payload of 538 bytes.</li>
+</ul>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="accumulate-a-large-state">Accumulate a large state<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#accumulate-a-large-state" class="hash-link" aria-label="Direct link to Accumulate a large state" title="Direct link to Accumulate a large state" translate="no">​</a></h3>
+<p>We initially started the experiment with workers explicitly turned off: this provides a quick way to accumulate many process instances and simulate a "large state".</p>
+<p>The number of active process instances grew linearly: after about an hour, each partition had about 400,000 active instances:</p>
+<p><img decoding="async" loading="lazy" alt="Zeebe dashboard at 10:08, without workers" src="https://camunda.github.io/zeebe-chaos/assets/images/01-overview-no-workers-83f0127a69cd6036ec63705e59cdbcef.png" width="3346" height="1121" class="img_ev3q"></p>
+<p>In comparison, in our <a href="https://github.com/camunda/camunda/blob/main/load-tests/README.md#daily-load-tests-stress-test" target="_blank" rel="noopener noreferrer" class="">daily stress test</a>, which runs our default workers configuration, we only have a handful of active instances:</p>
+<p><img decoding="async" loading="lazy" alt="Active instances: chaos cluster on the left, daily stress test on the right" src="https://camunda.github.io/zeebe-chaos/assets/images/02-active-instances-vs-daily-84b088920441b4fbffe4174a7cacc0d3.png" width="3344" height="478" class="img_ev3q"></p>
+<p>However, we already observed a difference in behavior between the daily stress test and our experiment:</p>
+<ol>
+<li class="">In our experiment, processing and exporting stayed at about 3,000 records per second per partition, and the exporters kept up.</li>
+<li class="">In the daily stress test though, the export backlog keeps growing.</li>
+</ol>
+<p>In the daily stress test, the workers complete the jobs and the process instances, which writes more records to the log. Our experiment only created process instances, so the exporters had fewer records to export. The daily stress test writes more records than the exporters can export to Elasticsearch, while our experiment stayed below that limit.</p>
+<p><img decoding="async" loading="lazy" alt="Records not exported: chaos cluster on the left, daily stress test on the right" src="https://camunda.github.io/zeebe-chaos/assets/images/03-not-exported-vs-daily-cb6b788198e945d410826a13dacc2678.png" width="3322" height="662" class="img_ev3q"></p>
+<p>As a side effect of the growing number of active instances, we also took a look at the recent "read-only" tests we added: k6 runs simple read requests against the Camunda API. Here, we run a search for active process instances, and the larger state increases the latency of the search requests from &lt;50 ms to over 200 ms later on:</p>
+<p><img decoding="async" loading="lazy" alt="k6 data-read test: chaos cluster on the left, daily stress test on the right" src="https://camunda.github.io/zeebe-chaos/assets/images/04-search-latency-vs-daily-b4d2e5015a61038067e9d736da9dbb07.png" width="3357" height="1342" class="img_ev3q"></p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="restarting-workers">Restarting workers<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#restarting-workers" class="hash-link" aria-label="Direct link to Restarting workers" title="Direct link to Restarting workers" translate="no">​</a></h3>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="expected">Expected<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#expected" class="hash-link" aria-label="Direct link to Expected" title="Direct link to Expected" translate="no">​</a></h4>
+<ul>
+<li class="">The workers complete jobs at the same rate as in the daily stress test, or higher.</li>
+<li class="">The export backlog increases, as in the daily stress test.</li>
+</ul>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="actual">Actual<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#actual" class="hash-link" aria-label="Direct link to Actual" title="Direct link to Actual" translate="no">​</a></h4>
+<p>Just after the workers started, the cluster had more than 1.5 million total active instances across the 3 partitions:</p>
+<p><img decoding="async" loading="lazy" alt="Active instances at the peak" src="https://camunda.github.io/zeebe-chaos/assets/images/05-active-instances-peak-3e7e2e7526df8e70e6f88fe5fe36381a.png" width="1604" height="458" class="img_ev3q"></p>
+<p>Around 10:42, we restarted the workers, which then started to complete about 600 jobs per second. Processing per partition went up about 3 times, but exporting only went up a little:</p>
+<p><img decoding="async" loading="lazy" alt="Processing and exporting per partition, the red arrows mark the restart of the workers" src="https://camunda.github.io/zeebe-chaos/assets/images/18-processing-exporting-workers-ab3c2f15e866cd8da116bf97deb2b3d3.png" width="2122" height="622" class="img_ev3q"></p>
+<p>However, the exporters were not able to keep up: within minutes, more than a million records waited for export on each partition. This is similar to what we originally saw when we compared with our daily stress test:</p>
+<p><img decoding="async" loading="lazy" alt="Records not exported and not processed after the start of the workers" src="https://camunda.github.io/zeebe-chaos/assets/images/08-not-exported-workers-c9da4644d03d138f4751ca5797a22926.png" width="1598" height="981" class="img_ev3q"></p>
+<p>When the workers restarted, the p99 latency of the search for active process instances also doubled:</p>
+<p><img decoding="async" loading="lazy" alt="k6 search latency after the start of the workers" src="https://camunda.github.io/zeebe-chaos/assets/images/07-search-latency-workers-7d462ed3e410c10edb937085eb7fa9f4.png" width="1595" height="582" class="img_ev3q"></p>
+<p>We had a look at low-level resource usage and we saw that when the workers were started, the brokers were quickly CPU throttled, close to 100%, for about 20 minutes. This has an effect on the API of Camunda itself: in addition to the "search for active process instances" requests explained above, we are also making regular "create a new deployment" requests. In this case, we can see that:</p>
+<ul>
+<li class="">The p99 latency of the <code>POST /v2/deployments</code> requests went above 1 second during the same period:
+<img decoding="async" loading="lazy" alt="k6 latency of POST /v2/deployments" src="https://camunda.github.io/zeebe-chaos/assets/images/19-deployment-latency-percentiles-baeb4691841d53243ba2ce6f8126041b.png" width="1055" height="429" class="img_ev3q"></li>
+<li class="">The p99 processing duration of <code>PROCESS_INSTANCE_CREATION.CREATE</code> went up about 5 times:
+<img decoding="async" loading="lazy" alt="CPU throttling and record processing duration" src="https://camunda.github.io/zeebe-chaos/assets/images/09-cpu-throttling-20052b2adfc2ae481661c07e725424b1.png" width="1593" height="811" class="img_ev3q"></li>
+</ul>
+<p>After the workers started, the number of active instances went down but the disk usage grew up to about 4 times. Looking a bit deeper into the metrics, we saw that the number of log segments per partition went up about 10 times: the brokers cannot compact these log segments while the exporters have not exported them to the secondary storage yet:</p>
+<p><img decoding="async" loading="lazy" alt="Active instances, disk usage, log segments and snapshot size" src="https://camunda.github.io/zeebe-chaos/assets/images/13-state-and-disk-39f81213d5bbde739d40b2d877437e5e.png" width="1606" height="766" class="img_ev3q"></p>
+<p>When the workers started, the snapshot of each partition was at its largest, about 350 MB. It went down to about 250 MB while the workers completed instances.</p>
+<div class="theme-admonition theme-admonition-note admonition_xJq3 alert alert--secondary"><div class="admonitionHeading_Gvgb"><span class="admonitionIcon_Rf37"><svg viewBox="0 0 14 16"><path fill-rule="evenodd" d="M6.3 5.69a.942.942 0 0 1-.28-.7c0-.28.09-.52.28-.7.19-.18.42-.28.7-.28.28 0 .52.09.7.28.18.19.28.42.28.7 0 .28-.09.52-.28.7a1 1 0 0 1-.7.3c-.28 0-.52-.11-.7-.3zM8 7.99c-.02-.25-.11-.48-.31-.69-.2-.19-.42-.3-.69-.31H6c-.27.02-.48.13-.69.31-.2.2-.3.44-.31.69h1v3c.02.27.11.5.31.69.2.2.42.31.69.31h1c.27 0 .48-.11.69-.31.2-.19.3-.42.31-.69H8V7.98v.01zM7 2.3c-3.14 0-5.7 2.54-5.7 5.68 0 3.14 2.56 5.7 5.7 5.7s5.7-2.55 5.7-5.7c0-3.15-2.56-5.69-5.7-5.69v.01zM7 .98c3.86 0 7 3.14 7 7s-3.14 7-7 7-7-3.12-7-7 3.14-7 7-7z"></path></svg></span>note</div><div class="admonitionContent_BuS1"><p>In the screenshots above, latency drops back to close to zero around 11:15 after we stopped the workers again. See below for the follow-ups.</p></div></div>
+<h5 class="anchor anchorTargetStickyNavbar_Vzrq" id="about-write-amplification">About "write amplification"<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#about-write-amplification" class="hash-link" aria-label="Direct link to About &quot;write amplification&quot;" title="Direct link to About &quot;write amplification&quot;" translate="no">​</a></h5>
+<p>We had a small digression on write amplification: we looked at why the exporters could not keep up and saw that the CPU usage of Elasticsearch was relatively high, and it was "really at its limits" since the workers started, when the rate of records to export roughly doubled:</p>
+<p><img decoding="async" loading="lazy" alt="CPU usage, CPU throttling and disk I/O of Elasticsearch" src="https://camunda.github.io/zeebe-chaos/assets/images/24-elasticsearch-load-c022d51e721ae8a8d7f15c137f90fb58.png" width="2456" height="879" class="img_ev3q"></p>
+<p>We were a bit surprised to see the high write rate of 130 MB/s from Elasticsearch and then compared what the brokers process with what they write. The brokers wrote 4 to 6 times more records to their log than they processed:</p>
+<p><img decoding="async" loading="lazy" alt="Records processed, written and skipped by the brokers" src="https://camunda.github.io/zeebe-chaos/assets/images/25-throughput-overview-ceb1abd0c65b3e298c509a17f0da51d4.png" width="1099" height="722" class="img_ev3q"></p>
+<ol>
+<li class="">Before the workers started, the 3 partitions processed about 1,500 records per second in total.</li>
+<li class="">They wrote about 6 times more records to the log.</li>
+</ol>
+<p>The records written to the disk include the commands but also all the events (and there are a lot of them!): element activating, activated, completing, completed, sequence flow taken, and more.</p>
+<p>Then, the exporters write the same data into several Elasticsearch indices, depending on how they will be used by the other applications later, which multiplies it again by about 3 (hence the larger disk I/O values in the Elasticsearch panel above). It is not clear at the moment how we should investigate this problem.</p>
+<hr>
+<p>At 11:15, about 30 minutes after their restart, we stopped the workers again to grow the state.</p>
+<p>The first broker experiments below happened while the workers were still running.</p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="restarting-a-broker">Restarting a broker<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#restarting-a-broker" class="hash-link" aria-label="Direct link to Restarting a broker" title="Direct link to Restarting a broker" translate="no">​</a></h3>
+<p>We then experimented with stopping brokers on the large state. The first experiment was only about restarting a broker.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="expected-1">Expected<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#expected-1" class="hash-link" aria-label="Direct link to Expected" title="Direct link to Expected" translate="no">​</a></h4>
+<p>We were expecting the cluster to quickly recover with minimal disruption.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="actual-1">Actual<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#actual-1" class="hash-link" aria-label="Direct link to Actual" title="Direct link to Actual" translate="no">​</a></h4>
+<p>At about 10:52, we deleted the pod <code>camunda-1</code> and during the restart, the throughput dropped for a short time:</p>
+<ol>
+<li class="">For the partition that the pod led, the throughput decreased by about a third compared to before the restart.</li>
+<li class="">For the other partitions, the impact was negligible.</li>
+</ol>
+<p>After the restart, <code>camunda-1</code> was a follower of all partitions: <code>camunda-0</code> took over the leadership of partition 2. We <a href="https://github.com/camunda/camunda/pull/73952" target="_blank" rel="noopener noreferrer" class="">added a new visualization</a> to see which broker is the leader for which partition:</p>
+<p><img decoding="async" loading="lazy" alt="Partition leaders over time" src="https://camunda.github.io/zeebe-chaos/assets/images/20-partition-leaders-a6d369f4d6a24d2429c8bd318c334eaf.png" width="1045" height="510" class="img_ev3q"></p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="losing-a-brokers-disk">Losing a broker's disk<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#losing-a-brokers-disk" class="hash-link" aria-label="Direct link to Losing a broker's disk" title="Direct link to Losing a broker's disk" translate="no">​</a></h3>
+<p>We also experimented with the "loss of a broker's disk" and what the impact of the large state on a brand new broker would be.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="expected-2">Expected<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#expected-2" class="hash-link" aria-label="Direct link to Expected" title="Direct link to Expected" translate="no">​</a></h4>
+<p>We were expecting the leaders to send their snapshots to the broker, and the cluster to recover after the snapshot replication.</p>
+<h4 class="anchor anchorTargetStickyNavbar_Vzrq" id="actual-2">Actual<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#actual-2" class="hash-link" aria-label="Direct link to Actual" title="Direct link to Actual" translate="no">​</a></h4>
+<p>At about 10:57, we deleted the volume <code>data-camunda-1</code> and the pod <code>camunda-1</code>. The snapshots were about 250 MB at that time. The leaders sent install requests to <code>camunda-1</code>, and the snapshot replication of each partition took about 10 seconds.</p>
+<p>The pod <code>camunda-1</code> was not ready for about 2 minutes.</p>
+<p><img decoding="async" loading="lazy" alt="Leader append rate and snapshot replication of camunda-1 and camunda-2" src="https://camunda.github.io/zeebe-chaos/assets/images/21-snapshot-replication-3a955c7c7999d70c0b8509da5079f47c.png" width="2055" height="549" class="img_ev3q"></p>
+<p>Around 11:52, the snapshots were about twice as large, and we deleted the volume <code>data-camunda-2</code> and the pod <code>camunda-2</code>. The follower replication lag to <code>camunda-2</code> went up to several GiB, and about half a million records per partition were not replicated to it.</p>
+<p>The snapshot replication of <code>camunda-2</code> took about 15 seconds per partition, and the pod stayed not ready for more than 4 minutes. With snapshots twice as large, <code>camunda-2</code> took twice as long as <code>camunda-1</code> to be ready: the recovery time grows linearly with the snapshot size.</p>
+<p><img decoding="async" loading="lazy" alt="Follower replication lag to camunda-1 and camunda-2" src="https://camunda.github.io/zeebe-chaos/assets/images/22-follower-replication-lag-23bdfcc81bd9d86890a5e737dab019a8.png" width="1098" height="679" class="img_ev3q"></p>
+<p>After the restart of <code>camunda-2</code>, the backpressure of partition 1 went up to 100% for about 3 minutes, and the CPU throttling spiked. The other partitions had no backpressure. During this time, the leadership of partition 1 moved to <code>camunda-1</code> for a short time, then to <code>camunda-0</code>. The new panel also shows it:</p>
+<p><img decoding="async" loading="lazy" alt="Partition leaders after the restart of camunda-2" src="https://camunda.github.io/zeebe-chaos/assets/images/23-partition-leaders-camunda-2-883b547bd7ed64a305d319947f72dfc2.png" width="1098" height="679" class="img_ev3q"></p>
+<p>Overall, this is the timeline of the whole session:</p>
+<p><img decoding="async" loading="lazy" alt="Timeline of the session, with annotations" src="https://camunda.github.io/zeebe-chaos/assets/images/15-timeline-annotated-9b38d9976a34d75c05eee8917f150281.png" width="1646" height="905" class="img_ev3q"></p>
+<h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="estimate-the-capacity-from-the-snapshot-size">Estimate the capacity from the snapshot size<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#estimate-the-capacity-from-the-snapshot-size" class="hash-link" aria-label="Direct link to Estimate the capacity from the snapshot size" title="Direct link to Estimate the capacity from the snapshot size" translate="no">​</a></h3>
+<p>Chris concluded the session with a back-of-the-envelope calculation.</p>
+<p>A snapshot only grows with the active instances, so its size depends on <a href="https://github.com/camunda/camunda/blob/04c8cb26b23bea4f0594fa9f394c274a26292d0a/load-tests/load-tester/src/main/resources/bpmn/typical_payload.json" target="_blank" rel="noopener noreferrer" class="">the payload size</a> and the number of active instances:</p>
+<div class="language-text codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-text codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">snapshot size = payload size × active instances</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">538 bytes × 1.2 million instances per partition ≈ 600 MB</span><br></div></code></pre></div></div>
+<p>This estimate almost matched the snapshot size of each partition that the dashboard reported at that time.</p>
+<p>We don't know the maximum snapshot size yet. Once we know it, the same formula gives the maximum number of active instances for a payload size. For example, if the snapshot size is limited to 1 GiB (an example value, not a known limit):</p>
+<table><thead><tr><th>Payload per instance</th><th>Active instances</th></tr></thead><tbody><tr><td>1 MiB</td><td>about 1,000</td></tr><tr><td>5 KiB</td><td>about 200,000</td></tr></tbody></table>
+<p>An idea for a future Camunda hack day would be to experiment with a "sizing calculator" that could provide the cluster size information, partition count, disk size, etc. based on the process model, payload size and estimated number of active process instances.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="conclusion">Conclusion<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#conclusion" class="hash-link" aria-label="Direct link to Conclusion" title="Direct link to Conclusion" translate="no">​</a></h2>
+<p>We did a short experiment to test how Camunda behaves when running with a large state containing more than 1 million active process instances.</p>
+<p>We simulated having many active instances by turning off our load test workers; turning them back on significantly increased the load on the cluster, but this was a consequence of the original simulation: the cluster and workers now have to catch up on all the pending instances.</p>
+<p>Operations that deal with all the active process instances, such as our synthetic test "search for active process instances", are slowed down by the large state as well.</p>
+<p>Restarting brokers or recreating a broker from an empty state has a relatively small impact on the cluster. Two things stood out:</p>
+<ol>
+<li class="">The recovery time depends on the size of the data: during recovery (with an empty broker), snapshots must be streamed to the new broker and the time until the broker becomes healthy again scales about linearly with the size of the snapshots, and thus the data on the disk.</li>
+<li class="">Restarting the leader of a partition has more impact than restarting a partition follower.</li>
+</ol>
+<p>Coming back to the original question, whether Camunda supports 250,000 or more active process instances, the result is positive: with small payloads, the cluster held more than 1 million active instances.</p>
+<p>The size of the state depends on the payload: many small instances are fine; many instances with larger payloads should be tested more carefully.</p>]]></content>
+        <author>
+            <name>Christopher Kujawa</name>
+            <uri>https://github.com/ChrisKujawa</uri>
+        </author>
+        <author>
+            <name>Jonathan Ballet</name>
+            <uri>https://github.com/multani</uri>
+        </author>
+        <author>
+            <name>Tanya Marfel</name>
+            <uri>https://github.com/tanya-marfel</uri>
+        </author>
+        <category label="availability" term="availability"/>
+        <category label="performance" term="performance"/>
+    </entry>
     <entry>
         <title type="html"><![CDATA[The missing client connect timeout]]></title>
         <id>https://camunda.github.io/zeebe-chaos/2026/11/26/Missing-client-connect-timeout</id>
@@ -2263,74 +2401,6 @@ We were able to increase to 400 PI/s, and it worked without any issues. When we 
             <name>Rodrigo Lopes</name>
             <uri>https://github.com/rodrigo-lourenco-lopes</uri>
         </author>
-        <category label="ecs" term="ecs"/>
-    </entry>
-    <entry>
-        <title type="html"><![CDATA[C8 on ECS: Restart Tasks]]></title>
-        <id>https://camunda.github.io/zeebe-chaos/2026/03/25/ECS-stop-broker</id>
-        <link href="https://camunda.github.io/zeebe-chaos/2026/03/25/ECS-stop-broker"/>
-        <updated>2026-03-25T00:00:00.000Z</updated>
-        <summary type="html"><![CDATA[With 8.9, we support C8 deployments on ECS. Camunda 8 is originally designed for Kubernetes StatefulSets, where each broker has a stable identity and disk. On Amazon ECS, tasks are ephemeral: IPs and container instances change frequently, and you rely on external storage like EFS and S3 instead of node-local disks.]]></summary>
-        <content type="html"><![CDATA[<p>With 8.9, we support C8 deployments on ECS. Camunda 8 is originally designed for Kubernetes StatefulSets, where each broker has a stable identity and disk. On Amazon ECS, tasks are ephemeral: IPs and container instances change frequently, and you rely on external storage like EFS and S3 instead of node-local disks.</p>
-<p>To make this work safely, the Camunda 8 ECS reference architecture introduces a dynamic NodeIdProvider backed by Amazon S3. Each ECS task:</p>
-<ul>
-<li class="">Competes for a lease stored in S3 that represents a specific logical broker node ID.</li>
-<li class="">When it acquires the lease, it becomes that broker and uses a dedicated directory on shared EFS for its data.</li>
-<li class="">Periodically renews the lease; if renewal fails or preconditions are violated, the task shts down immediately to avoid corrupting data or having two brokers think they own the same node.</li>
-</ul>
-<p>The experiments in this post tests how well this S3-backed lease mechanism behaves under specfic failure scenarios where a task is killed and replaced by a new one.</p>
-<h1>Experiment</h1>
-<p>Our first chaos experiment on ECS was simple: what happens to a Camunda 8 cluster on AWS ECS when we kill a single broker task by hand?</p>
-<p>The cluster was running Camunda 8 (Zeebe) on AWS ECS with 3 brokers and 3 partitions. Before we started the experiment, the dashboards showed a healthy topology, stable processing and exporting rates. The AWS console confirmed three running, healthy tasks for the orchestration cluster service.</p>
-<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="baseline-healthy-3-broker-cluster">Baseline: healthy 3-broker cluster<a href="https://camunda.github.io/zeebe-chaos/2026/03/25/ECS-stop-broker#baseline-healthy-3-broker-cluster" class="hash-link" aria-label="Direct link to Baseline: healthy 3-broker cluster" title="Direct link to Baseline: healthy 3-broker cluster" translate="no">​</a></h2>
-<p>At steady state:</p>
-<ul>
-<li class=""><strong>Cluster topology</strong>: 3 brokers, each participating in the 3 partitions as leader or follower.</li>
-<li class=""><strong>Health</strong>: All partitions reported as healthy, with no restarts.</li>
-<li class=""><strong>Throughput</strong>: Processing and exporting metrics were flat and stable.</li>
-<li class=""><strong>ECS</strong>: Service view showed 3/3 tasks running and healthy.</li>
-</ul>
-<p><img decoding="async" loading="lazy" alt="Dashboard showing healthy brokers" src="https://camunda.github.io/zeebe-chaos/assets/images/1-healthy-dashboard-baf70b3660dab59d4cd79ca03a6158d6.png" width="1602" height="683" class="img_ev3q"></p>
-<p><img decoding="async" loading="lazy" alt="AWS console showing healthy tasks" src="https://camunda.github.io/zeebe-chaos/assets/images/2-healthy-service-2b6929389d10fa879038fa277dc683f1.png" width="1717" height="638" class="img_ev3q"></p>
-<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="injecting-failure-stopping-one-ecs-task">Injecting failure: stopping one ECS task<a href="https://camunda.github.io/zeebe-chaos/2026/03/25/ECS-stop-broker#injecting-failure-stopping-one-ecs-task" class="hash-link" aria-label="Direct link to Injecting failure: stopping one ECS task" title="Direct link to Injecting failure: stopping one ECS task" translate="no">​</a></h2>
-<p>To inject a failure, we manually stopped one of the ECS tasks for the orchestration cluster from the AWS console.</p>
-<p><img decoding="async" loading="lazy" alt="Stop task from AWS console" src="https://camunda.github.io/zeebe-chaos/assets/images/3-stop-task-0d020e3680e83bb32907bcfdd73f6dfe.png" width="1717" height="638" class="img_ev3q"></p>
-<p>This triggers a graceful shutdown of the broker, and we can see that NodeIdProvider released its S3 lease.</p>
-<div class="language-text codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-text codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">March 25, 2026, 10:34</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">[2026-03-25 09:34:19.666] [NodeIdProvider] INFO io.camunda.zeebe.dynamic.nodeid.repository.s3.S3NodeIdRepository - Release lease Initialized[metadata=Metadata[task=Optional[03acfc2a-6ff8-4e76-8e56-0a2a4e7227e7], version=Version[version=1], acquirable=true], lease=Lease[taskId=03acfc2a-6ff8-4e76-8e56-0a2a4e7227e7, timestamp=1774431273727, nodeInstance=NodeInstance[id=1, version=Version[version=1]], knownVersionMappings=VersionMappings[mappingsByNodeId={0=Version[version=1], 1=Version[version=1], 2=Version[version=1]}]], eTag="07b2daecf534e87cae5a3993f1102b22"]</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">orchestration-cluster</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">March 25, 2026, 10:34</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">[2026-03-25 09:34:19.638] [SpringApplicationShutdownHook] [{broker-id=Broker-1}] INFO io.camunda.zeebe.broker.system - Broker shut down.</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">orchestration-cluster```</span><br></div></code></pre></div></div>
-<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="replacement-task-and-recovery">Replacement task and recovery<a href="https://camunda.github.io/zeebe-chaos/2026/03/25/ECS-stop-broker#replacement-task-and-recovery" class="hash-link" aria-label="Direct link to Replacement task and recovery" title="Direct link to Replacement task and recovery" translate="no">​</a></h2>
-<p>ECS replaces the stopped task to meet the configured desired task count.</p>
-<ol>
-<li class="">The old task went into <em>deprovisioning</em> and eventually <em>stopped</em>.</li>
-</ol>
-<p><img decoding="async" loading="lazy" alt="Deprovisioning" src="https://camunda.github.io/zeebe-chaos/assets/images/4-deprovisioning-feb18a6d43129e5235f33d107838be99.png" width="1596" height="587" class="img_ev3q"></p>
-<ol start="2">
-<li class="">ECS launched a new task for the same service a couple of minutes later.</li>
-</ol>
-<p><img decoding="async" loading="lazy" alt="Provisioning" src="https://camunda.github.io/zeebe-chaos/assets/images/5-provisioning-0f6d1173d62450f54658736a228e9e19.png" width="1695" height="595" class="img_ev3q">
-3. On startup, the new broker instance:</p>
-<ul>
-<li class="">Acquired the S3 lease for the same logical node with a new version (v2).</li>
-<li class="">Copied the previous data directory into a fresh <code>v2</code> directory (versioned data layout).</li>
-</ul>
-<div class="language-text codeBlockContainer_Ckt0 theme-code-block" style="--prism-color:#393A34;--prism-background-color:#f6f8fa"><div class="codeBlockContent_QJqH"><pre tabindex="0" class="prism-code language-text codeBlock_bY9V thin-scrollbar" style="color:#393A34;background-color:#f6f8fa"><code class="codeBlockLines_e6Vv"><div class="token-line" style="color:#393A34"><span class="token plain">March 25, 2026, 10:36</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">[2026-03-25 09:36:27.555] [main] INFO io.camunda.zeebe.dynamic.nodeid.fs.VersionedNodeIdBasedDataDirectoryProvider - Initializing data directory /usr/local/camunda/data/node-1/v2 by copying from /usr/local/camunda/data/node-1/v1</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">orchestration-cluster</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">March 25, 2026, 10:36</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">[2026-03-25 09:36:27.037] [main] WARN io.camunda.configuration.beanoverrides.BrokerBasedPropertiesOverride - The following legacy property is no longer supported and should be removed in favor of 'camunda.data.exporters': zeebe.broker.exporters</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">orchestration-cluster</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">March 25, 2026, 10:36</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">[2026-03-25 09:36:26.979] [main] WARN io.camunda.configuration.UnifiedConfigurationHelper - The following legacy configuration properties should be removed in favor of 'camunda.data.primary-storage.directory': zeebe.broker.data.directory</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">orchestration-cluster</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">March 25, 2026, 10:36</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">[2026-03-25 09:36:26.912] [NodeIdProvider] INFO io.camunda.zeebe.dynamic.nodeid.RepositoryNodeIdProvider - Acquired lease w/ nodeId=NodeInstance[id=1, version=Version[version=2]]. Initialized[metadata=Metadata[task=Optional[5228b3d3-7cde-4365-b4c5-7afd0ae094cd], version=Version[version=2], acquirable=true], lease=Lease[taskId=5228b3d3-7cde-4365-b4c5-7afd0ae094cd, timestamp=1774431401724, nodeInstance=NodeInstance[id=1, version=Version[version=2]], knownVersionMappings=VersionMappings[mappingsByNodeId={1=Version[version=2]}]], eTag="9f0c6e1c2a92bbaa1fde872e1d545e05"]</span><br></div><div class="token-line" style="color:#393A34"><span class="token plain">orchestration-cluster</span><br></div></code></pre></div></div>
-<p>The new task becomes healthy and the orchestration cluster service is now fully healthy.</p>
-<p><img decoding="async" loading="lazy" alt="Recovered" src="https://camunda.github.io/zeebe-chaos/assets/images/6-recovery-d3802107d3932e3f1d296fbfde6d428d.png" width="1378" height="476" class="img_ev3q"></p>
-<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="what-we-learned">What we learned<a href="https://camunda.github.io/zeebe-chaos/2026/03/25/ECS-stop-broker#what-we-learned" class="hash-link" aria-label="Direct link to What we learned" title="Direct link to What we learned" translate="no">​</a></h2>
-<p>This first experiment validated that:</p>
-<ul>
-<li class=""><strong>S3-based leases behave correctly under node loss</strong>: when a task is killed, the broker releases its lease, and a new task can safely acquire a new versioned lease.</li>
-<li class=""><strong>Graceful shutdown still happens under forced task stop</strong>: even though we stopped the task from the ECS console, the broker had enough time to drain and shut down its internal components cleanly.</li>
-<li class=""><strong>Replace task becomes healthy</strong>: the replacement task comes up, reuses the data via a new versioned directory, and rejoins the cluster without any issues.</li>
-</ul>]]></content>
-        <author>
-            <name>Deepthi Akkoorath</name>
-            <uri>https://github.com/deepthidevaki</uri>
-        </author>
-        <author>
-            <name>Rodrigo Lopes</name>
-            <uri>https://github.com/rodrigo-lourenco-lopes</uri>
-        </author>
-        <category label="availability" term="availability"/>
         <category label="ecs" term="ecs"/>
     </entry>
 </feed>
