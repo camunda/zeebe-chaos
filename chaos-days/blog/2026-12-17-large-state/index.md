@@ -101,6 +101,10 @@ After the workers started, the number of active instances went down but the disk
 
 When the workers started, the snapshot of each partition was at its largest, about 350 MB. It went down to about 250 MB while the workers completed instances.
 
+:::note
+In the screenshots above, latency drops back to close to zero around 11:15 after we stopped the workers again. See below for the follow-ups.
+:::
+
 ##### About "write amplification"
 
 We had a small digression on write amplification: we looked at why the exporters could not keep up and saw that the CPU usage of Elasticsearch was relatively high, and it was "really at its limits" since the workers started, when the rate of records to export roughly doubled:
