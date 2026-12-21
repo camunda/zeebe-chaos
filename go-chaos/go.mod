@@ -10,7 +10,7 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
 	github.com/testcontainers/testcontainers-go v0.45.0
-	golang.org/x/exp v0.0.0-20261218190411-d2ce13eaf1d9
+	golang.org/x/exp v0.0.0-20261221220822-dff64e8e9d8f
 	golang.org/x/mod v0.44.0
 	google.golang.org/grpc v1.86.0
 	k8s.io/api v0.38.0
