@@ -94,6 +94,14 @@ This explains why the same daily test was good on some days and bad on others. O
 
 The figure shows two earlier probes with 23 fresh nodes, 14 fast and 9 slow, one dot per node. It is not the same set as the table, so the ranges differ slightly, but it shows the same two classes.
 
+#### Does the slow host explain the stuck state?
+
+In our data, yes, through capacity:
+
+- **The stuck state is load-sustained.** Halving the starter rate on a stuck cluster cleared it in about 4 minutes, and restoring 500 process instances per second tipped it back in about 4 minutes. This is consistent with 500 per second being above what a cluster with a slow broker can handle. We did not show real hysteresis.
+- **The host class separated the clusters.** Of 8 scored clusters, all with only fast nodes recovered, and all with one or two slow nodes were stuck or partly stuck.
+- **Slow brokers do less per CPU-second.** Under load they processed about 370 records per CPU-second against about 580, with higher flush latency and more throttling. Across 17 None-gRPC runs, the rejected share correlated with the median records per CPU-second at Spearman -0.84.
+
 #### Why does this happen?
 
 The [Google documentation](https://docs.cloud.google.com/compute/docs/general-purpose-machines#n2_series) lists two CPU platforms for `n2`: Cascade Lake and Ice Lake. By default Cascade Lake is used up to 80 vCPUs. We asked Google, and they confirmed that without `min_cpu_platform` the setting stays `AUTOMATIC`, which gives Cascade Lake if it is available in the zone, and that a random assignment of CPU families is normal. They also said that different vCPU families can perform differently. Google's answer covers the platform assignment. Why two performance classes both report Cascade Lake is not explained, and we did not find out. Which class a node gets looks random to us. What we know is that pinning Ice Lake removed the slow class in every probe.
