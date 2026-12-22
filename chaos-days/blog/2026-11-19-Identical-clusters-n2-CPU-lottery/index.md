@@ -118,7 +118,7 @@ After the pin, one cluster was still about 10% less efficient per CPU-second wit
 
 ## Results at a glance
 
-Identical clusters are only identical if the hosts are. A fresh GKE `n2` node can be fast or slow with the same CPU model, flags, and platform reported. It is one of the causes behind our stuck daily runs: the slow hosts explain the spread between brokers, while other parts of the test setup explain the rest.
+Identical clusters are only identical if the hosts are. A fresh GKE `n2` node can be fast or slow with the same CPU model, flags, and platform reported. It is one of several independent causes behind our stuck daily runs. The others were in our own test setup (too few worker threads, brokers throttled at 3 CPU with too little headroom, a write rate limit) and in a daily test that mixed regression and maximum-load purposes, as described in the [closing update of the incident](https://github.com/camunda/camunda/issues/68316#issuecomment-6857830554). The slow hosts show most without secondary storage. gRPC with Elasticsearch shows the same zone pattern (zone d: about 33% fewer records per CPU-second), but it is rejected at 45 to 58% in every zone because of exporter backpressure, and the REST variants show no clear zone effect.
 
 We only measured `n2-standard-4` and `n2-standard-8` in one region, and the effect depends on the workload. But a workload that behaves like the `sysbench` test on a GKE `n2` node pool without `min_cpu_platform` can land on the slow class and see the same unexplained difference between identical deployments.
 
