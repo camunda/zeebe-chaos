@@ -31,7 +31,7 @@ Identical clusters should deliver identical throughput within a few percent at m
 
 #### What we saw
 
-The daily load test without secondary storage ran the same build and configuration every day. On a good day it rejected 0.4% of the requests and processed about 5000 records per second. On a bad day it rejected 39 to 51% and processed about 3600 to 4000. Four of the last five weekdays we looked at were bad. Nothing in the test had changed, so the question was what differed between the runs.
+The daily load test without secondary storage ran the same build and configuration every day. On a good day (2026-10-30) it rejected 0.4% of the requests and processed about 5000 records per second. On the bad days it rejected 51% (2026-11-03), 47% (2026-11-04) and 39% (2026-11-05), at about 3600 to 4000 records per second. In the last five weekdays we queried, four were bad. Nothing in the test had changed, so the question was what differed between the runs.
 
 #### How we investigated: ruling things out, cheapest first
 
