@@ -55,7 +55,7 @@ To rule out our own load, we ran a one-thread CPU benchmark in an `alpine:3.20` 
 sysbench cpu --threads=1 --time=15 run | grep 'events per second'
 ```
 
-The result is in `sysbench` events per second, not Zeebe events. Compare nodes of the same machine type, and run it more than once, because the noise between runs on one node is noticeable.
+The result is in `sysbench` events per second, not Zeebe events. We compared only nodes of the same machine type and ran it several times per node, because the noise between runs on one node is noticeable.
 
 | | Fast class | Slow class |
 |---|---|---|
