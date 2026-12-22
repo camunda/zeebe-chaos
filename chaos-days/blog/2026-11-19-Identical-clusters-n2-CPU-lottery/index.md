@@ -13,7 +13,7 @@ authors:
 
 # Chaos Day Summary
 
-In November 2026, our daily load test had a puzzling pattern: the same test, on the same build, with the same configuration, sometimes ran clean and sometimes got stuck at 40 to 50% rejected requests (tracked in [camunda/camunda#68316](https://github.com/camunda/camunda/issues/68316)). Several things contributed. This chaos day focuses on one of them, because it can affect other workloads too: **fresh GKE `n2` nodes can come in a fast and a slow class**.
+We had seen a pattern in our daily load tests several times, and not only recently: the same test, on the same build, with the same configuration, sometimes ran clean and sometimes got stuck at 40 to 50% rejected requests. It was most visible in the variant without secondary storage ("None"), because that variant is more sensitive to the CPU performance of the broker and does not depend on the performance of Elasticsearch. In November 2026 we investigated it as an incident (tracked in [camunda/camunda#68316](https://github.com/camunda/camunda/issues/68316)). Several things contributed. This chaos day tells the story of one of them, because it can affect other workloads too: **fresh GKE `n2` nodes can come in a fast and a slow class**.
 
 **TL;DR;** Fresh GKE `n2` nodes without a minimum CPU platform (we measured `n2-standard-4` and `n2-standard-8` in `europe-west1`) come in a fast and a slow class that report the same CPU model, flags, platform, and no steal time. The slow class reaches roughly 37% of the speed in a `sysbench` CPU benchmark, and without a minimum platform you cannot choose which class you get. Pinning the pool to Ice Lake with `min_cpu_platform` removed the slow class in every probe we ran.
 
@@ -29,7 +29,11 @@ Identical clusters should deliver identical throughput within a few percent. A c
 
 ### Actual
 
-#### Ruling things out, cheapest first
+#### What we saw
+
+The daily load test without secondary storage ran the same build and configuration every day. On a good day (2026-10-30) it rejected 0.4% of the requests and processed about 5000 records per second. On the bad days it rejected 51% (2026-11-03), 47% (2026-11-04) and 39% (2026-11-05), at about 3600 to 4000 records per second. In the last five weekdays we queried, four were bad. Nothing in the test had changed, so the question was what differed between the runs.
+
+#### How we investigated: ruling things out, cheapest first
 
 We worked through the same order every time, and it is worth keeping:
 
@@ -41,9 +45,11 @@ We worked through the same order every time, and it is worth keeping:
 
 The first four steps explained some runs, but not all of them. The slow broker had no event and a normal configuration, so we looked at the node.
 
-#### Two classes of the same machine
+#### What we found: two classes of the same machine
 
-We ran `sysbench` on fresh, idle `n2-standard-4` nodes and found two distinct classes. The slow class also showed up on nearly idle on-demand nodes of our stable pool, so it is not specific to Spot. The table shows the 12 fresh nodes we checked in detail.
+A single-thread `sysbench` run on the broker nodes of four test clusters on 2026-11-04 showed 2 of 10 nodes about 65% slower than the rest, and they were still that slow an hour later. The cluster with two of its three brokers on those nodes was the slowest one. On the bad daily run of 2026-11-05, two of the three brokers sat on nodes about four times slower than the third (benchmarked while loaded, so only the relation between the brokers counts). Disk fsync latency was the same on all three, so the disk did not separate them. That pointed at the nodes themselves.
+
+To rule out our own load, we ran `sysbench` on fresh, idle `n2-standard-4` nodes and found two distinct classes. The slow class also showed up on nearly idle on-demand nodes of our stable pool, so it is not specific to Spot. The table shows the 12 fresh nodes we checked in detail.
 
 We ran a one-thread CPU benchmark in an `alpine:3.20` pod on each node (`apk add sysbench`, zones of `europe-west1`):
 
