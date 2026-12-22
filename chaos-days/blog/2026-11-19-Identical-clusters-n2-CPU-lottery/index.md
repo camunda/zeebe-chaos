@@ -25,7 +25,7 @@ We did not inject a fault here. The "experiment" was a systematic comparison: id
 
 ### Expected
 
-Identical clusters should deliver identical throughput within a few percent. A cluster that sits at 40 to 50% rejected requests should have an event in its window, such as a restart or a leader change, or a configuration difference.
+Identical clusters should deliver identical throughput within a few percent at max 5-10% deviation. A cluster that sits at 40 to 50% rejected requests should have an event in its window, such as a restart or a leader change, or a configuration difference.
 
 ### Actual
 
