@@ -62,7 +62,7 @@ The slow nodes are a real trap, because everything we normally check looks fine.
 
 #### How a slow node breaks the whole test
 
-Our daily test ran close to the limit of the cluster. With three fast nodes, the cluster could work off the overload from the start. With a slow node, it could not keep up, and it stayed stuck. In the eight clusters we compared, all clusters with only fast nodes recovered, and all clusters with a slow node stayed stuck, at least partly.
+Our daily stress tests ran close to the limit of the cluster. With three fast nodes, the cluster could work off the overload from the start. With a slow node, it could not keep up, and it stayed stuck. In the eight clusters we compared, all clusters with only fast nodes recovered, and all clusters with a slow node stayed stuck, at least partly.
 
 The load confirmed this. When we halved it, a stuck cluster recovered within minutes. When we restored it, the cluster got stuck again.
 
