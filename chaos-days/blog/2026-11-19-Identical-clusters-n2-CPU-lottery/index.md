@@ -73,7 +73,7 @@ Steal time stays 0, so a clean steal does not clear a host: the hypervisor does 
 grep -m1 'cpu MHz' /proc/cpuinfo
 ```
 
-A scan of 57 brokers in our running clusters found 44% (25 brokers) with the slow-class `cpu MHz` value. The share of slow nodes differed by zone and over time. These are fresh, idle nodes from the first days of the investigation (2026-11-04 and 2026-11-05):
+A scan of 57 brokers in our running clusters found 44% (25 brokers) with the slow-class `cpu MHz` value. The share of slow nodes differed by zone and over time. The next table counts the slow nodes among the fresh, idle nodes we benchmarked per zone and machine type on 2026-11-04 and 2026-11-05:
 
 | Zone | `n2-standard-4` slow | `n2-standard-8` slow |
 |---|---|---|
