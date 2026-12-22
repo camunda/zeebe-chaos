@@ -31,19 +31,19 @@ Identical clusters under the same load should deliver the same throughput, with 
 
 #### What we saw
 
-Every run starts with a short overload, while the brokers warm up. On a good day the cluster recovers within minutes and rejects few requests afterwards. On a bad day it never recovers: it keeps rejecting 40 to 50% of the requests for the rest of the run. We call such a cluster stuck.
+Every run starts with a short overload, while the brokers warm up. On a good day the cluster recovers within minutes and rejects few requests afterwards. On a bad day it never recovers: it keeps rejecting about 40 to 50% of the requests for the rest of the run. We call such a cluster stuck.
 
 ![Daily runs: rejected requests over ten working days, and CPU throttling on a good and a bad day](daily-runs.svg)
 
-Half of these ten runs got stuck. The brokers of a stuck cluster were throttled much more, and they processed about a quarter fewer records with the same amount of CPU.
+Half of these ten runs got stuck. The others were not all perfect, but clearly better. The brokers of a stuck cluster were throttled much more, and they processed about a quarter fewer records with the same amount of CPU.
 
-We saw this most clearly in the test without secondary storage. There, the throughput depends mainly on the CPU of the brokers, and Elasticsearch cannot hide the effect.
+The chart shows our test without secondary storage, which means without a database such as Elasticsearch behind the brokers. We saw the effect most clearly there, because the throughput depends mainly on the CPU of the brokers.
 
 #### It was not the cluster
 
-We started with the usual suspects. There was no restart or leader change that explained the bad runs, the configuration was the same, and an older image behaved just like the new one.
+We started with the usual suspects. There was no restart that explained the bad runs, the configuration was the same, and an older image behaved just like the new one.
 
-Then we compared the brokers with each other. In stuck clusters, some brokers got much less work done with the same CPU time, and they were throttled more. All brokers ran the same code, so the difference had to come from below: the node, its other users, or the virtualization.
+Then we compared the brokers with each other. In stuck clusters, some brokers got much less work done with the same CPU time, and they were throttled more. All brokers ran the same code, so we suspected something below them: the node, its other users, or the virtualization.
 
 #### It was the node
 
@@ -66,7 +66,7 @@ The slow nodes are a real trap, because everything we normally check looks fine.
 
 :::note
 
-The only other difference we found was tiny: the CPU frequency in `/proc/cpuinfo`. Fast nodes reported exactly 2799.998 MHz, slow nodes slightly more than 2800 MHz. We do not know why, but it was a quick way to spot slow Cascade Lake nodes without a benchmark.
+The only difference we could see without a benchmark was tiny: the CPU frequency reported in `/proc/cpuinfo`. Fast nodes reported exactly 2799.998 MHz, slow nodes slightly more than 2800 MHz. We do not know why, but it was a quick way to spot slow Cascade Lake nodes.
 
 We first saw the slow nodes mostly in one zone (`europe-west1-d`). Later they showed up in the other zones as well.
 
@@ -74,17 +74,19 @@ We first saw the slow nodes mostly in one zone (`europe-west1-d`). Later they sh
 
 #### How a slow node breaks the whole test
 
-Our daily stress tests ran close to the limit of the cluster. With three fast nodes, the cluster could work off the overload from the start. With a slow node, it could not keep up, and it stayed stuck. In the eight clusters we compared, all clusters with only fast nodes recovered, and all clusters with a slow node stayed stuck, at least partly.
+Our daily stress tests ran close to the limit of the cluster. With three fast nodes, the cluster could usually work off the overload from the start. With a slow node, it could not keep up, and it stayed stuck. In the eight clusters we compared, all clusters with only fast nodes recovered, and all clusters with a slow node stayed stuck, at least partly.
 
 The load confirmed this. When we halved it, a stuck cluster recovered within minutes. When we restored it, the cluster got stuck again.
 
-This also fits the mix of good and bad days. Every day the test started on new nodes, and whether it got a slow one was a matter of luck.
+This also fits the mix of good and bad days. Every day the test started a new cluster, and whether it landed on a slow node was a matter of luck.
 
 #### How we fixed it
 
 Our first idea was to move the tests to a zone that looked clean. That did not help, because slow nodes showed up there as well.
 
 What helped was choosing the CPU platform. The `n2` family runs on [two platforms](https://docs.cloud.google.com/compute/docs/general-purpose-machines#n2_series), Cascade Lake and the newer Ice Lake. Without a minimum platform, small machines normally get Cascade Lake, and that is where we found both the fast and the slow nodes. We set `min_cpu_platform` to Ice Lake for all our `n2` node pools and benchmarked the nodes again. The slow group was gone.
+
+That alone did not make every run clean. We also had to give the brokers more CPU and remove limits in our own test setup. Since then, identical clusters are within about 10% of each other, as we expected in the first place.
 
 #### What we could not explain
 
@@ -98,6 +100,6 @@ Identical clusters are only identical if the machines below them are. The slow n
 
 We measured this with small `n2` machines in one region, so your numbers may look different. If you run CPU-heavy workloads on `n2`, this is what we recommend:
 
-- **Pin the CPU platform.** Set `min_cpu_platform` to Ice Lake. A minimum of Cascade Lake is not enough. GKE re-creates the node pool for this change, and Google notes that fewer machines are available to choose from.
+- **Pin the CPU platform.** Set `min_cpu_platform` to Ice Lake. A minimum of Cascade Lake is not enough. This means replacing the node pool, and Google notes that fewer machines are available to choose from.
 - **Benchmark your nodes.** If identical deployments behave differently and the usual checks look fine, run a short CPU benchmark on the nodes.
 - **Consider a newer machine family.** Google recommends the fourth generation (such as N4 or C4) for CPU-bound workloads. We have not tested it yet.
