@@ -31,7 +31,11 @@ Identical clusters under the same load should deliver the same throughput, with 
 
 #### What we saw
 
-Every run starts with a short overload, while the brokers warm up. On a good day the cluster recovers within minutes and rejects almost nothing afterwards. On a bad day it never recovers: it keeps rejecting 40 to 50% of the requests for the rest of the run. We call such a cluster stuck.
+Every run starts with a short overload, while the brokers warm up. On a good day the cluster recovers within minutes and rejects few requests afterwards. On a bad day it never recovers: it keeps rejecting 40 to 50% of the requests for the rest of the run. We call such a cluster stuck.
+
+![Daily runs: rejected requests over ten working days, and CPU throttling on a good and a bad day](daily-runs.svg)
+
+Half of these ten runs got stuck. The brokers of a stuck cluster were throttled much more, and they processed about a quarter fewer records with the same amount of CPU.
 
 We saw this most clearly in the test without secondary storage. There, the throughput depends mainly on the CPU of the brokers, and Elasticsearch cannot hide the effect.
 
@@ -58,7 +62,15 @@ The nodes fell into two groups, with nothing in between:
 | CPU platform reported by Google | Cascade Lake | Cascade Lake |
 | Steal time | 0 | 0 |
 
-The slow nodes are a real trap, because everything we normally check looks fine. The machine type and the CPU model are the same, and even the steal time is zero. Only a benchmark shows the difference.
+The slow nodes are a real trap, because everything we normally check looks fine. The machine type and the CPU model are the same, and even the steal time is zero. The benchmark is what gives them away.
+
+:::note
+
+The only other difference we found was tiny: the CPU frequency in `/proc/cpuinfo`. Fast nodes reported exactly 2799.998 MHz, slow nodes slightly more than 2800 MHz. We do not know why, but it was a quick way to spot slow Cascade Lake nodes without a benchmark.
+
+We first saw the slow nodes mostly in one zone (`europe-west1-d`). Later they showed up in the other zones as well.
+
+:::
 
 #### How a slow node breaks the whole test
 
@@ -66,7 +78,7 @@ Our daily stress tests ran close to the limit of the cluster. With three fast no
 
 The load confirmed this. When we halved it, a stuck cluster recovered within minutes. When we restored it, the cluster got stuck again.
 
-This also explained the good and bad days. Our load test derives the zone of a cluster from its name, and the name of the daily test contains the date. So the date picked the zone, and one zone had many more slow nodes than the others.
+This also fits the mix of good and bad days. Every day the test started on new nodes, and whether it got a slow one was a matter of luck.
 
 #### How we fixed it
 
