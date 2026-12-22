@@ -78,7 +78,15 @@ Two things stand out:
 grep -m1 'cpu MHz' /proc/cpuinfo
 ```
 
-On the 12 fresh nodes we checked in detail, 5 were fast and 7 were slow. A scan of 57 brokers in our running clusters found 44% (25 brokers) with the slow-class `cpu MHz` value. They processed about 30% fewer records per CPU-second (median 276 against 396), measured in one snapshot across different workloads. The share of slow nodes differed by zone: on one day 7 of 10 benchmarked nodes in zone d were slow, against 1 of 12 in zone b and 0 of 4 in zone c. Pinning five clusters to zone c, which had looked clean, did not help: 0 of 5 recovered, and 4 of 5 had a slow node. An AMD `c3d` pool showed no slow class in 6 nodes.
+On the 12 fresh nodes we checked in detail, 5 were fast and 7 were slow. A scan of 57 brokers in our running clusters found 44% (25 brokers) with the slow-class `cpu MHz` value. They processed about 30% fewer records per CPU-second (median 276 against 396), measured in one snapshot across different workloads. The share of slow nodes differed by zone and over time. These are fresh, idle nodes from the first days of the investigation (2026-11-04 and 2026-11-05):
+
+| Zone | `n2-standard-4` slow | `n2-standard-8` slow |
+|---|---|---|
+| b | 0 of 9, 45 minutes later 5 of 10 | 0 of 5 |
+| c | 0 of 10 | 0 of 6 |
+| d | 6 of 10 | 5 of 6 |
+
+It is not a node count effect, since zone c has the most nodes, and it is not specific to small nodes. Pinning five clusters to zone c, which had looked clean, did not help: 0 of 5 recovered, and 4 of 5 had a slow node. An AMD `c3d` pool showed no slow class in 6 nodes.
 
 ![Sysbench results of fast and slow nodes](sysbench-classes.svg)
 
