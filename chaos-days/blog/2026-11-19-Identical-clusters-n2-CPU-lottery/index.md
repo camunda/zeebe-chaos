@@ -86,7 +86,9 @@ On the 12 fresh nodes we checked in detail, 5 were fast and 7 were slow. A scan 
 | c | 0 of 10 | 0 of 6 |
 | d | 6 of 10 | 5 of 6 |
 
-It is not a node count effect, since zone c has the most nodes, and it is not specific to small nodes. Pinning five clusters to zone c, which had looked clean, did not help: 0 of 5 recovered, and 4 of 5 had a slow node. An AMD `c3d` pool showed no slow class in 6 nodes.
+It is not a node count effect, since zone c has the most nodes, and it is not specific to small nodes.
+
+This explains why the same daily test was good on some days and bad on others. Our load test picks the zone of a cluster by hash, `md5(namespace) mod 3`, and the daily namespace contains the date, so the date decided the zone. The daily None-gRPC runs in zone d were bad on every known day (2026-10-20, 2026-11-02, 2026-11-04 twice and 2026-11-05), while zones b and c were mostly good. Pinning five clusters to zone c, which had looked clean, did not help: 0 of 5 recovered, and 4 of 5 had a slow node. An AMD `c3d` pool showed no slow class in 6 nodes.
 
 ![Sysbench results of fast and slow nodes](sysbench-classes.svg)
 
