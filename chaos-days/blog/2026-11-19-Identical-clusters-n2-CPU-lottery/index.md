@@ -40,7 +40,7 @@ We worked through the same order every time, and it is worth keeping:
 1. **Cluster level.** Backpressure (dropped requests against received requests), CPU throttling per broker, processing latency. A pod that runs at its CPU limit is throttled and then looks like slow code.
 2. **Events in the window.** Pod replacement, restart, leader change. After a failover one broker carries extra partitions and saturates, so the window is disturbed even though the hosts are fine.
 3. **Configuration.** The Helm values, node pool labels, and image tag against a good cluster.
-4. **Per broker.** In five clusters, the 4 partitions led by the slowest broker rejected about 50% of their requests, the 10 partitions led by the other brokers about 22%.
+4. **Per broker.** In five clusters with 3 partitions each (15 in total), the 4 partitions led by the slowest broker rejected about 50% of their requests, and the 10 partitions led by the other brokers about 22%. The 15th partition changed leaders between the two and is in neither group.
 5. **The host.** CPU model, clock, a CPU benchmark, steal time.
 
 The first four steps explained some runs, but not all of them. The slow broker had no event and a normal configuration, so we looked at the node.
