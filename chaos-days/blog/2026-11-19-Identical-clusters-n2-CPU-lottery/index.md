@@ -103,6 +103,8 @@ The [Google documentation](https://docs.cloud.google.com/compute/docs/general-pu
 
 With `min_cpu_platform` set to Ice Lake, all 14 probes of a test pool were in the fast class. The `cpu MHz` reads about 2600.0, nothing like the other values, the platform is reported as Ice Lake, and `sysbench` reached 2502 to 2613 events per second, close to the fast Cascade Lake nodes.
 
+Public sources describe Ice Lake as the faster generation. [Google's announcement of Ice Lake for N2](https://cloud.google.com/blog/products/compute/compute-engine-n2-vms-now-available-with-intel-ice-lake) names larger mid-level and last-level caches and higher memory bandwidth, and reports 30% or better price-performance than the previous N2 generation. The [Tom's Hardware review of the Ice Lake server chips](https://www.tomshardware.com/news/intel-ice-lake-xeon-platinum-8380-review-10nm-debuts-for-the-data-center) cites Intel's up to 20% IPC uplift from the new core on a denser 10nm process, with lower peak clocks than Cascade Lake. That does not explain our finding. The differences in those sources are far smaller than the 2.7x between our two classes, and in our probes Ice Lake matched the fast Cascade Lake class and did not beat it.
+
 We pinned all our `n2` node pools to Ice Lake on 2026-11-10. On 2026-11-13, a `sysbench` run on the 138 live nodes (`n2-standard-4` and `n2-standard-8`, next to running brokers) found none near the slow class of about 980 events per second.
 
 Note that the `cpu MHz` detector is specific to Cascade Lake pools. On an Ice Lake pool, the value is about 2600 and the check does not separate classes.
