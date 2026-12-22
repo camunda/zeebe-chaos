@@ -47,7 +47,7 @@ The first four steps explained some runs, but not all of them. The slow broker h
 
 #### What we found: two classes of the same machine
 
-We benchmarked the CPU of the broker nodes, in some test clusters and in a bad daily run. In both, some brokers sat on nodes that were several times slower than their neighbors, and they were still that slow an hour later. The slowest cluster had two of its three brokers on such nodes. Disk latency was the same everywhere, so that pointed at the nodes themselves.
+We benchmarked the CPU of the broker nodes, in some test clusters and in a bad daily run. In both, some brokers sat on nodes that were several times slower than their neighbors, and they were still that slow an hour later. The slowest cluster had two of its three brokers on such nodes. The brokers ran the same code and configuration but showed different CPU throttling, so the code was not the difference. That left the node, the usage, or the virtualization. Disk latency was the same everywhere, so the difference sat in the CPU of the nodes.
 
 To rule out our own load, we ran a one-thread CPU benchmark in an `alpine:3.20` pod (`apk add sysbench`) on fresh, idle `n2-standard-4` nodes in `europe-west1` and found two distinct classes. The slow class also showed up on nearly idle on-demand nodes of our stable pool, so it is not specific to Spot. The table shows 12 of these nodes in detail, 5 fast and 7 slow.
 
