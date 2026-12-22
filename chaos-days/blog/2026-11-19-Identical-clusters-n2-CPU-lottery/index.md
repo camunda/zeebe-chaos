@@ -31,7 +31,7 @@ Identical clusters should deliver identical throughput within a few percent at m
 
 #### What we saw
 
-The daily load test without secondary storage ran the same build and configuration every day. On a good day (2026-10-30) it rejected 0.4% of the requests and processed about 5000 records per second. On the bad days it rejected 51% (2026-11-03), 47% (2026-11-04) and 39% (2026-11-05), at about 3600 to 4000 records per second. In the last five weekdays we queried, four were bad. Nothing in the test had changed, so the question was what differed between the runs.
+The daily load test without secondary storage ran the same build and configuration every day. On a good day it rejected 0.4% of the requests and processed about 5000 records per second. On a bad day it rejected 39 to 51% and processed about 3600 to 4000. Four of the last five weekdays we looked at were bad. Nothing in the test had changed, so the question was what differed between the runs.
 
 #### How we investigated: ruling things out, cheapest first
 
@@ -47,7 +47,7 @@ The first four steps explained some runs, but not all of them. The slow broker h
 
 #### What we found: two classes of the same machine
 
-A single-thread `sysbench` run on the broker nodes of four test clusters on 2026-11-04 showed 2 of 10 nodes about 65% slower than the rest, and they were still that slow an hour later. The cluster with two of its three brokers on those nodes was the slowest one. On the bad daily run of 2026-11-05, two of the three brokers sat on nodes about four times slower than the third (benchmarked while loaded, so only the relation between the brokers counts). Disk fsync latency was the same on all three, so the disk did not separate them. That pointed at the nodes themselves.
+We benchmarked the CPU of the broker nodes, in some test clusters and in a bad daily run. In both, some brokers sat on nodes that were several times slower than their neighbors, and they were still that slow an hour later. The slowest cluster had two of its three brokers on such nodes. Disk latency was the same everywhere, so that pointed at the nodes themselves.
 
 To rule out our own load, we ran a one-thread CPU benchmark in an `alpine:3.20` pod (`apk add sysbench`) on fresh, idle `n2-standard-4` nodes in `europe-west1` and found two distinct classes. The slow class also showed up on nearly idle on-demand nodes of our stable pool, so it is not specific to Spot. The table shows 12 of these nodes in detail, 5 fast and 7 slow.
 
