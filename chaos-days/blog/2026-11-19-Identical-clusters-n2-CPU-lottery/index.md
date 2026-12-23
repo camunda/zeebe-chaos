@@ -45,7 +45,7 @@ The chart shows our test without secondary storage, which means without a databa
 
 We started with the usual suspects. There was no restart that explained the bad runs, the configuration was the same, and an older image behaved just like the new one.
 
-Then we compared the brokers with each other. In stuck clusters, some brokers got much less work done with the same CPU time, and they were throttled more. All brokers ran the same code, so we suspected something below them: the node, its other users, or the virtualization.
+Then we compared the brokers with each other. In several stuck clusters, some brokers got much less work done with the same CPU time, and they were throttled more. All brokers ran the same code, so we suspected something below them: the node, its other users, or the virtualization.
 
 #### It was the node
 
@@ -78,7 +78,7 @@ We first saw the slow nodes mostly in one zone (`europe-west1-d`). Later they sh
 
 Our daily stress tests ran close to the limit of the cluster. With three fast nodes, the cluster could usually work off the overload from the start. With a slow node, it could not keep up, and it stayed stuck. In the eight clusters we compared, all clusters with only fast nodes recovered, and all clusters with a slow node stayed stuck, at least partly.
 
-The load confirmed this. When we halved it, a stuck cluster recovered within minutes. When we restored it, the cluster got stuck again.
+The load mattered as well. When we halved it, a stuck cluster recovered within minutes. When we restored it, the cluster got stuck again.
 
 This also fits the mix of good and bad days. Every day the test started a new cluster, and whether it landed on a slow node was a matter of luck.
 
