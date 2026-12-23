@@ -131,7 +131,7 @@ A practice that depends on a few people does not scale to 15 teams. So we spent 
 
 Much of it now runs on a schedule. In December 2025 we started 10 load tests per week automatically, all against the main branch with Elasticsearch. Today it is 70 per week, 25 of them short checks that a release of every version still installs. They run across five versions, three secondary storages and the mode without one, REST and gRPC, Kubernetes and Amazon ECS, and one or two regions. The daily results are collected, compared and posted to Slack without anyone touching them. A pull request can get the same treatment: a label starts a load test, and a comment on the pull request compares the result with the latest daily test. All of this adds up to about 2,600 automated load tests since December 2025: 2,100 from our daily, weekly and release workflows, and 500 on pull requests.
 
-The number we care about most is a different one: how often people start a test themselves. On top of the automated tests, they started about 3,900 load tests by hand since December 2025, and 62% of them came from 42 people outside our team. By hand means that a person started the test, in GitHub Actions or from their own machine. We counted all of these tests in the audit logs of our test clusters, up to December 23.
+The number we care about most is a different one: how often people start a test themselves. On top of the automated tests, about 3,900 load tests were started by hand since December 2025: about 1,500 by our team, and 2,400, or 62%, by 42 people outside of it. By hand means that a person started the test, in GitHub Actions or from their own machine. We counted all of these tests in the audit logs of our test clusters, up to December 23.
 
 ![Load tests started by hand per month and the number of people starting them, December 2025 to December 2026](adoption.png)
 
@@ -202,7 +202,7 @@ We are full of energy and ideas, and we look forward to the next year of reliabi
 |---|---|
 | **6,500** | load tests, roughly, since December 2025 |
 | **2,600** | of them automated: 2,100 from our daily, weekly and release workflows, about 900 of those short install checks, and 500 on pull requests |
-| **3,900** | of them started by hand, 613 in March alone |
+| **3,900** | of them started by hand: 1,500 by our team and 2,400 by people outside of it |
 | **46** | people who started tests by hand, 42 of them outside our team |
 | **70** | tests scheduled per week, 25 of them short install checks, up from 10 in December 2025 |
 | **8** | storage options to test with: seven databases and the mode without secondary storage |
