@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 400" width="1000" height="400" font-family="Inter,Helvetica,Arial,sans-serif" role="img">
+<title>Rejected requests and CPU throttling of the daily load test</title>
+<rect width="1000" height="400" fill="#0f1419"/>
+<text x="60.0" y="34.0" fill="#d8d9da" font-size="17" text-anchor="start" font-weight="600">Rejected requests per daily run</text>
+<text x="60.0" y="56.0" fill="#9aa0a6" font-size="13" text-anchor="start" font-weight="400">Same test, ten working days in a row</text>
+<line x1="60" y1="330.0" x2="650" y2="330.0" stroke="#2a2f37"/>
+<text x="52.0" y="334.0" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">0%</text>
+<line x1="60" y1="251.7" x2="650" y2="251.7" stroke="#2a2f37"/>
+<text x="52.0" y="255.7" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">20%</text>
+<line x1="60" y1="173.3" x2="650" y2="173.3" stroke="#2a2f37"/>
+<text x="52.0" y="177.3" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">40%</text>
+<line x1="60" y1="95.0" x2="650" y2="95.0" stroke="#2a2f37"/>
+<text x="52.0" y="99.0" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">60%</text>
+<rect x="70.5" y="301.0" width="38" height="29.0" rx="2" fill="#3B82F6"/>
+<text x="89.5" y="294.0" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">7%</text>
+<text x="89.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Oct 23</text>
+<rect x="129.5" y="243.8" width="38" height="86.2" rx="2" fill="#3B82F6"/>
+<text x="148.5" y="236.8" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">22%</text>
+<text x="148.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Oct 26</text>
+<rect x="188.5" y="322.6" width="38" height="7.4" rx="2" fill="#3B82F6"/>
+<text x="207.5" y="315.6" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">2%</text>
+<text x="207.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Oct 27</text>
+<rect x="247.5" y="288.5" width="38" height="41.5" rx="2" fill="#3B82F6"/>
+<text x="266.5" y="281.5" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">11%</text>
+<text x="266.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Oct 28</text>
+<rect x="306.5" y="157.7" width="38" height="172.3" rx="2" fill="#EF6C2A"/>
+<text x="325.5" y="150.7" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">44%</text>
+<text x="325.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Oct 29</text>
+<rect x="365.5" y="323.7" width="38" height="6.3" rx="2" fill="#3B82F6"/>
+<text x="384.5" y="316.7" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">2%</text>
+<text x="384.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Oct 30</text>
+<rect x="424.5" y="136.5" width="38" height="193.5" rx="2" fill="#EF6C2A"/>
+<text x="443.5" y="129.5" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">49%</text>
+<text x="443.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Nov 2</text>
+<rect x="483.5" y="127.1" width="38" height="202.9" rx="2" fill="#EF6C2A"/>
+<text x="502.5" y="120.1" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">52%</text>
+<text x="502.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Nov 3</text>
+<rect x="542.5" y="144.7" width="38" height="185.3" rx="2" fill="#EF6C2A"/>
+<text x="561.5" y="137.7" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">47%</text>
+<text x="561.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Nov 4</text>
+<rect x="601.5" y="167.5" width="38" height="162.5" rx="2" fill="#EF6C2A"/>
+<text x="620.5" y="160.5" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">42%</text>
+<text x="620.5" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Nov 5</text>
+<text x="740.0" y="34.0" fill="#d8d9da" font-size="17" text-anchor="start" font-weight="600">Broker CPU throttling</text>
+<text x="740.0" y="56.0" fill="#9aa0a6" font-size="13" text-anchor="start" font-weight="400">Share of throttled CPU periods</text>
+<line x1="740" y1="330.0" x2="970" y2="330.0" stroke="#2a2f37"/>
+<text x="732.0" y="334.0" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">0%</text>
+<line x1="740" y1="271.2" x2="970" y2="271.2" stroke="#2a2f37"/>
+<text x="732.0" y="275.2" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">20%</text>
+<line x1="740" y1="212.5" x2="970" y2="212.5" stroke="#2a2f37"/>
+<text x="732.0" y="216.5" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">40%</text>
+<line x1="740" y1="153.8" x2="970" y2="153.8" stroke="#2a2f37"/>
+<text x="732.0" y="157.8" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">60%</text>
+<line x1="740" y1="95.0" x2="970" y2="95.0" stroke="#2a2f37"/>
+<text x="732.0" y="99.0" fill="#9aa0a6" font-size="12" text-anchor="end" font-weight="400">80%</text>
+<rect x="772.1" y="277.1" width="60" height="52.9" rx="2" fill="#3B82F6"/>
+<text x="802.1" y="270.1" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">18%</text>
+<text x="802.1" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Good day (Oct 30)</text>
+<rect x="877.9" y="133.2" width="60" height="196.8" rx="2" fill="#EF6C2A"/>
+<text x="907.9" y="126.2" fill="#d8d9da" font-size="13" text-anchor="middle" font-weight="600">67%</text>
+<text x="907.9" y="350.0" fill="#9aa0a6" font-size="12" text-anchor="middle" font-weight="400">Bad day (Nov 4)</text>
+<rect x="60" y="372" width="12" height="12" rx="2" fill="#3B82F6"/>
+<text x="79.0" y="383.0" fill="#d8d9da" font-size="13" text-anchor="start" font-weight="400">not stuck</text>
+<rect x="170" y="372" width="12" height="12" rx="2" fill="#EF6C2A"/>
+<text x="189.0" y="383.0" fill="#d8d9da" font-size="13" text-anchor="start" font-weight="400">stuck</text>
+</svg>
