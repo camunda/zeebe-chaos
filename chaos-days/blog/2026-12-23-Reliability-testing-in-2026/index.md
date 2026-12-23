@@ -136,6 +136,23 @@ This was a team effort, by a team of two to three engineers and many people arou
 
 [John](https://github.com/lilspikey) ran more load tests than anyone else outside our team, almost 300 since April, to check changes to data availability, archiving and the relational database exporter while building them. [Yohan](https://github.com/yohanfernando) added the [option to run our load tests with OpenSearch](https://github.com/camunda/camunda/pull/43699) and keeps using them for the work on archiving. That is what we hoped for: engineers who use load tests to build a product with confidence and quality.
 
+Together with John, our heaviest users were [Matthew](https://github.com/mkavanagh), [Alexandre](https://github.com/ajanoni-camunda), Houssain and Carlo:
+
+![Top 5 load test users outside our team, April to November 2026: John 298, Matthew 201, Alexandre 179, Houssain 100, Carlo 81](top-users.png)
+
 Many others across Camunda supported us along the way. Without you we would not be here. Thank you, everyone!
 
 We are full of energy and ideas, and we look forward to the next year of reliability testing.
+
+## The year in numbers
+
+| | |
+|---|---|
+| **2,046** | successful load test runs started by hand from April to November, 490 of them in November alone |
+| **36** | people who started them, 33 of them outside our team |
+| **27** | people who contributed to our load test code |
+| **360** | changes merged to it, roughly, without dependency updates |
+| **153** | issues found by load tests and chaos days, 100 of them already closed |
+| **27** | chaos day posts, written by 8 authors |
+| **23** | key metrics to judge a test |
+| **5** | versions under test: 8.7, 8.8, 8.9, 8.10 and the next one |
