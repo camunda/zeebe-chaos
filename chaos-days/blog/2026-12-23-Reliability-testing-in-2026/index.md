@@ -136,16 +136,17 @@ Some of the core teams already build their own tests on top: engineers working o
 | Performance optimization | Optimize default changed, protocol and worker guidance, tested sizing tables |
 | Enablement | 72% of manual runs by people outside our team, some teams build their own tests; next: a wider audience |
 
-### What we did not get to
-
-Not everything worked out. We had hoped to get to more complex failure modes, such as network partitions, data corruption and cascading failures, but the basics took the whole year. Load tests against our SaaS environment do not run every week yet. And data availability has a target, but the other metrics do not have one that we agreed on with the product teams. We follow up on all three.
-
 ## What is next
 
-- **A public load tester**: we plan to make our load tester public, so that you can run the same kind of load tests against your own setup ([camunda#51191](https://github.com/camunda/camunda/issues/51191), [camunda#51192](https://github.com/camunda/camunda/issues/51192)).
+Not everything worked out this year. The basics took longer than we had hoped, so three topics from our list are still ahead of us:
+
 - **Harder chaos experiments**: network partitions, data corruption and cascading failures.
-- **SaaS test coverage**: weekly load tests against our SaaS environment ([camunda#42277](https://github.com/camunda/camunda/issues/42277)).
-- **Clear SLOs**, agreed with the product teams ([camunda#43997](https://github.com/camunda/camunda/issues/43997)).
+- **SaaS test coverage**: load tests against our SaaS environment do not run every week yet ([camunda#42277](https://github.com/camunda/camunda/issues/42277)).
+- **Clear SLOs**: data availability has a target, but the other metrics do not have one that we agreed on with the product teams ([camunda#43997](https://github.com/camunda/camunda/issues/43997)).
+
+Two more topics came out of this year's work:
+
+- **A public load tester**: we plan to make our load tester public, so that you can run the same kind of load tests against your own setup ([camunda#51191](https://github.com/camunda/camunda/issues/51191), [camunda#51192](https://github.com/camunda/camunda/issues/51192)).
 - **Overload and full disks**: better behavior and better signals when a cluster is at its limit ([camunda#55510](https://github.com/camunda/camunda/issues/55510), [camunda#69060](https://github.com/camunda/camunda/issues/69060)).
 
 If you run Camunda and a number in our sizing docs looks off for your workload, tell us. That is exactly the feedback this practice runs on.
