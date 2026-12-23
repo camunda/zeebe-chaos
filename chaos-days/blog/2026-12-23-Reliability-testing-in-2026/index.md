@@ -149,6 +149,24 @@ One new topic came out of this year's work: we plan to **make our load tester pu
 
 If you run Camunda and a number in our sizing docs looks off for your workload, tell us. That is exactly the feedback this practice runs on.
 
+## The year in numbers
+
+| | |
+|---|---|
+| **6,500** | load tests, roughly, since December 2025 |
+| **2,600** | of them automated: 2,100 from our daily, weekly and release workflows, about 900 of those short install checks, and 500 on pull requests |
+| **3,900** | of them started by hand: 1,500 by our team and 2,400 by people outside of it |
+| **46** | people who started tests by hand, 42 of them outside our team |
+| **70** | tests scheduled per week, 25 of them short install checks, up from 10 in December 2025 |
+| **8** | storage options to test with: seven databases and the mode without secondary storage |
+| **27** | people who contributed to our load test code |
+| **360** | changes merged to it, roughly, without dependency updates |
+| **153** | issues found by load tests and chaos days, 100 of them already closed |
+| **27** | chaos day posts, written by 8 authors |
+| **23** | key metrics to judge a test |
+| **5** | versions under test: 8.7, 8.8, 8.9, 8.10 and the next one |
+| **3** | engineers in our team, at most, at any one time |
+
 ## Thank you
 
 This was a team effort, by a team of two to three engineers and many people around it. It is always hard to thank everyone without forgetting someone, but we still want to try.
@@ -195,21 +213,3 @@ Together with John, our heaviest users outside the team were Houssain, [Matthew]
 Many others across Camunda supported us along the way. If your name is missing here, it is our mistake and not a lack of gratitude. Thank you, everyone!
 
 We are full of energy and ideas, and we look forward to the next year of reliability testing.
-
-## The year in numbers
-
-| | |
-|---|---|
-| **6,500** | load tests, roughly, since December 2025 |
-| **2,600** | of them automated: 2,100 from our daily, weekly and release workflows, about 900 of those short install checks, and 500 on pull requests |
-| **3,900** | of them started by hand: 1,500 by our team and 2,400 by people outside of it |
-| **46** | people who started tests by hand, 42 of them outside our team |
-| **70** | tests scheduled per week, 25 of them short install checks, up from 10 in December 2025 |
-| **8** | storage options to test with: seven databases and the mode without secondary storage |
-| **27** | people who contributed to our load test code |
-| **360** | changes merged to it, roughly, without dependency updates |
-| **153** | issues found by load tests and chaos days, 100 of them already closed |
-| **27** | chaos day posts, written by 8 authors |
-| **23** | key metrics to judge a test |
-| **5** | versions under test: 8.7, 8.8, 8.9, 8.10 and the next one |
-| **3** | engineers in our team, at most, at any one time |
