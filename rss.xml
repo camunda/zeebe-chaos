@@ -22,6 +22,7 @@
 <li class="">When the workers started, the brokers were CPU throttled at up to 100%. The exporters fell behind by more than a million records within minutes, and the p99 latency of the k6 deployment tests went above 1 second.</li>
 <li class="">A broker whose disk was deleted got its state back with a snapshot replication. The broker was not ready for a few minutes, and this time grows with the snapshot size.</li>
 <li class="">The partitions wrote 4 to 6 times more records to the log than they processed. Elasticsearch received even more documents.</li>
+<li class=""><strong>Update:</strong> 8.8 and 8.9 behave similarly, see <a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#update-88-and-89" class="">Update: 8.8 and 8.9</a>.</li>
 </ul>
 <h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="chaos-experiment">Chaos Experiment<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#chaos-experiment" class="hash-link" aria-label="Direct link to Chaos Experiment" title="Direct link to Chaos Experiment" translate="no">​</a></h2>
 <h3 class="anchor anchorTargetStickyNavbar_Vzrq" id="setup">Setup<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#setup" class="hash-link" aria-label="Direct link to Setup" title="Direct link to Setup" translate="no">​</a></h3>
@@ -130,7 +131,18 @@
 <li class="">Restarting the leader of a partition has more impact than restarting a partition follower.</li>
 </ol>
 <p>Coming back to the original question, whether Camunda supports 250,000 or more active process instances, the result is positive: with small payloads, the cluster held more than 1 million active instances.</p>
-<p>The size of the state depends on the payload: many small instances are fine; many instances with larger payloads should be tested more carefully.</p>]]></content:encoded>
+<p>The size of the state depends on the payload: many small instances are fine; many instances with larger payloads should be tested more carefully.</p>
+<h2 class="anchor anchorTargetStickyNavbar_Vzrq" id="update-88-and-89">Update: 8.8 and 8.9<a href="https://camunda.github.io/zeebe-chaos/2026/12/17/large-state#update-88-and-89" class="hash-link" aria-label="Direct link to Update: 8.8 and 8.9" title="Direct link to Update: 8.8 and 8.9" translate="no">​</a></h2>
+<p>On 2026-12-21 and 2026-12-22, we repeated a similar experiment, using 8.8 and 8.9 on new clusters with the same setup:</p>
+<ol>
+<li class="">The starter created 300 process instances per second, without workers, for about 1 to 1.5 hours</li>
+<li class="">Then we restarted a broker, deleted a broker's disk</li>
+<li class="">Finally, we started the workers for 30 minutes, and deleted another broker's disk.</li>
+</ol>
+<p>In both cases, 8.8 and 8.9 behave in a similar way compared to the original experiment. The only difference was about the exporters: at the beginning of the experiment, when the workers are not started yet, exporters were close to their limit and, in one of the 8.8 clusters, started to fall behind around 1 million active instances. This is different from the original experiment where exporters kept a low backlog when workers were down. We did not experiment enough to find the root cause though.</p>
+<p><img decoding="async" loading="lazy" alt="Records not exported in the 8.8 cluster of 2026-12-22" src="https://camunda.github.io/zeebe-chaos/assets/images/26-not-exported-8.8-15c1df4a0b29c3bfcebed86d76ceda38.png" width="1787" height="882" class="img_ev3q"></p>
+<p>After the workers ran, the exporters fell behind again in all the 8.8 and 8.9 clusters, at 300 process instances per second. In the initial experiment, the backlog also grew after the workers ran, but the starter ran at about twice that rate.</p>
+<p><img decoding="async" loading="lazy" alt="Records not exported in the 8.9 cluster of 2026-12-22" src="https://camunda.github.io/zeebe-chaos/assets/images/27-not-exported-8.9-28f925c0de28b29849043c9a5bcdca5c.png" width="1787" height="882" class="img_ev3q"></p>]]></content:encoded>
             <category>availability</category>
             <category>performance</category>
         </item>
