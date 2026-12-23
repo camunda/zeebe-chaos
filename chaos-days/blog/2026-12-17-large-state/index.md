@@ -28,6 +28,7 @@ We ran the `stress` scenario without workers, so that every created instance sta
 - When the workers started, the brokers were CPU throttled at up to 100%. The exporters fell behind by more than a million records within minutes, and the p99 latency of the k6 deployment tests went above 1 second.
 - A broker whose disk was deleted got its state back with a snapshot replication. The broker was not ready for a few minutes, and this time grows with the snapshot size.
 - The partitions wrote 4 to 6 times more records to the log than they processed. Elasticsearch received even more documents.
+- **Update:** 8.8 and 8.9 behave similarly, see [Update: 8.8 and 8.9](#update-88-and-89).
 
 ## Chaos Experiment
 
@@ -215,3 +216,19 @@ Restarting brokers or recreating a broker from an empty state has a relatively s
 Coming back to the original question, whether Camunda supports 250,000 or more active process instances, the result is positive: with small payloads, the cluster held more than 1 million active instances.
 
 The size of the state depends on the payload: many small instances are fine; many instances with larger payloads should be tested more carefully.
+
+## Update: 8.8 and 8.9
+
+On 2026-12-21 and 2026-12-22, we repeated a similar experiment, using 8.8 and 8.9 on new clusters with the same setup:
+
+1. The starter created 300 process instances per second, without workers, for about 1 to 1.5 hours
+2. Then we restarted a broker, deleted a broker's disk
+3. Finally, we started the workers for 30 minutes, and deleted another broker's disk.
+
+In both cases, 8.8 and 8.9 behave in a similar way compared to the original experiment. The only difference was about the exporters: at the beginning of the experiment, when the workers are not started yet, exporters were close to their limit and, in one of the 8.8 clusters, started to fall behind around 1 million active instances. This is different from the original experiment where exporters kept a low backlog when workers were down. We did not experiment enough to find the root cause though.
+
+![Records not exported in the 8.8 cluster of 2026-12-22](26-not-exported-8.8.png)
+
+After the workers ran, the exporters fell behind again in all the 8.8 and 8.9 clusters, at 300 process instances per second. In the initial experiment, the backlog also grew after the workers ran, but the starter ran at about twice that rate.
+
+![Records not exported in the 8.9 cluster of 2026-12-22](27-not-exported-8.9.png)
