@@ -13,7 +13,7 @@ authors: zell
 
 # From some home-grown benchmarks to a reliability practice: what we built in 2026
 
-**TL;DR:** A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) that set the direction for reliability testing at Camunda: test the whole product, not only the engine, and help every team do the same. Twelve months later, our load tests cover much more of the product as users run it, 72% of the manual test runs since April were started by engineers outside our team, and the results changed a product default and our public sizing guidance. That is a year worth celebrating, so here is what we achieved together.
+**TL;DR:** This year our load tests and chaos days uncovered 153 issues, three of them critical bugs that are now fixed. The results changed a default in Optimize and put our public sizing guidance on a new level: restructured, and based on values we test. And the tests are no longer only ours: since April, engineers outside our team started 72% of the manual runs. A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) for reliability testing at Camunda. Here is what we achieved together, what we learned and what comes next.
 
 <!--truncate-->
 
@@ -94,7 +94,12 @@ We also learned to verify the instrument before blaming the product. Identical c
 
 **Job workers.** [Idle workers add load](https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load) even when they do nothing, and job streaming removes almost all of it. The [docs](https://github.com/camunda/camunda-docs/pull/11047) now explain why.
 
-Several of these results went into our public sizing guidance. It used to rest on an older SaaS setup and an "illustrative" table. Now the [tables](https://github.com/camunda/camunda-docs/pull/9867) use the values of our load tests, with [one tab per secondary storage](https://github.com/camunda/camunda-docs/pull/10099), and a new [data flow page](https://docs.camunda.io/docs/components/best-practices/architecture/data-flow/) explains what drives sizing: the command path, the export pipeline, the query path, and Optimize.
+**Sizing.** "How big does my cluster need to be?" is one of the first questions Camunda users ask, and this year we put our answer on a new level. The old guidance rested on an older SaaS setup and an "illustrative" table. In spring, [Max](https://github.com/MaxTru) [restructured the sizing guide](https://github.com/camunda/camunda-docs/pull/8202), and we built on that all year:
+
+- **One place to look**: the separate resource planning page is now [part of the sizing guide](https://github.com/camunda/camunda-docs/pull/9587).
+- **Tested values**: the [baseline tables](https://github.com/camunda/camunda-docs/pull/9867) show what our load tests run with, with [one tab per secondary storage](https://github.com/camunda/camunda-docs/pull/10099).
+- **Answers that were missing**: [disk IOPS](https://github.com/camunda/camunda-docs/pull/10220), [REST or gRPC](https://github.com/camunda/camunda-docs/pull/10767), the [cost of Optimize](https://github.com/camunda/camunda-docs/pull/9227), and [physical tenants](https://github.com/camunda/camunda-docs/pull/10172), written by Deepthi.
+- **The why behind the numbers**: a new [data flow page](https://docs.camunda.io/docs/components/best-practices/architecture/data-flow/) explains what drives sizing.
 
 ## 6. Make it run without us
 
@@ -102,7 +107,7 @@ A practice that depends on a few people does not scale to 15 teams. So we spent 
 
 Much of it now runs on a schedule. In December 2025 we started 10 load tests per week automatically, all of the main branch with Elasticsearch. Today it is 54 per week, across five versions, three secondary storages and the mode without one, REST and gRPC, Kubernetes and Amazon ECS, and one or two regions. The daily results are collected, compared and posted to Slack without anyone touching them. A pull request can get the same treatment: a label starts a load test, and a comment on the pull request compares the result with the daily test of the same setup.
 
-The number we care about most is a different one: how often people start a test themselves. From April to November they started about 2,000 successful load test runs by hand, and 72% of them came from 33 engineers outside our team. By hand means that a person started the test in GitHub Actions. Scheduled tests and tests on pull requests are not included, and our run history starts in April.
+The number we care about most is a different one: how often people start a test themselves. From April to November they started about 2,000 successful load test runs by hand, and 72% of them came from 33 engineers outside our team. By hand means that a person started the test in GitHub Actions. Scheduled tests and tests on pull requests are not included, and our run history starts in April. The logs of our test clusters go back further: from December 2025 to March 2026, people created more than 1,000 test environments by hand.
 
 ![Successful load test runs per month and the number of people starting them](adoption.png)
 
@@ -141,6 +146,7 @@ This was a team effort, by a team of two to three engineers and many people arou
 [![Pranjal](https://github.com/pranjalg13.png?size=80)](https://github.com/pranjalg13)
 [![Tanya](https://github.com/tanya-marfel.png?size=80)](https://github.com/tanya-marfel)
 [![Patrick](https://github.com/kellervater.png?size=80)](https://github.com/kellervater)
+[![Max](https://github.com/MaxTru.png?size=80)](https://github.com/MaxTru)
 [![Carlo](https://github.com/entangled90.png?size=80)](https://github.com/entangled90)
 [![Sebastian](https://github.com/megglos.png?size=80)](https://github.com/megglos)
 [![Falko](https://github.com/falko.png?size=80)](https://github.com/falko)
@@ -158,6 +164,8 @@ This was a team effort, by a team of two to three engineers and many people arou
 [Pranjal](https://github.com/pranjalg13) drove the Optimize metrics, the quick PR load tests and the first rounds of sizing tests. [Tanya](https://github.com/tanya-marfel) joined in December, has already been part of the large-state experiments, and is writing [guidelines and a skill](https://github.com/camunda/camunda/pull/73347) for reviewing the reliability of client and gateway code to improve overall quality and find issues earlier.
 
 [Patrick](https://github.com/kellervater) from our Infra team set up the new GKE clusters that our load tests run on and drove the move to them. Every test in this post that ran there builds on that work.
+
+[Max](https://github.com/MaxTru) [restructured the sizing guide](https://github.com/camunda/camunda-docs/pull/8202) and wrote the first new version together with us. Much of what we measured this year found its place there.
 
 [Carlo](https://github.com/entangled90), a distributed systems engineer, worked with us on performance questions, investigated incidents and made several improvements. [Sebastian Bathke](https://github.com/megglos), a field engineer, pushed for the REST fixes, brought throughput and query latency targets from real projects, made it possible to [run your own process models and workload](https://github.com/camunda/camunda/pull/72989) with our load tester, and already uses it in the field.
 
