@@ -13,7 +13,7 @@ authors: zell
 
 # From some home-grown benchmarks to a reliability practice: what we built in 2026
 
-**TL;DR:** This year our load tests and chaos days uncovered 153 issues, three of them critical bugs that are now fixed. The results changed a default in Optimize, our analytics component, and put our public sizing guidance on a new level: restructured, and based on values we test. And the tests are no longer only ours: since April, engineers outside our team started 72% of the manual runs. A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) for reliability testing at Camunda. Here is what we achieved together, what we learned and what comes next.
+**TL;DR:** This year our load tests and chaos days uncovered 153 issues, among them two critical bugs that are now fixed. The results changed a default in Optimize, our analytics component, and put our public sizing guidance on a new level: restructured, and based on values we test. And the tests are no longer only ours: since April, engineers outside our team started 72% of the manual runs. A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) for reliability testing at Camunda. Here is what we achieved together, what we learned and what comes next.
 
 <!--truncate-->
 
@@ -38,7 +38,7 @@ Three stories from this year stand out, and we tell them in more detail below:
 
 - **The settings we do not ship** (section 1): our load tests ran with their own configuration, and we had to correct results we had already published.
 - **Sizing** (section 5): tested values replaced estimates, and one Optimize default changed on the way.
-- **REST** (section 5): testing the API that we recommend showed us how far it was behind, and helped to close most of the gap.
+- **REST** (section 5): testing the API that we recommend showed us where it was behind, and since September it is the default in our load tests again.
 
 ## 1. Agree on what a test means
 
@@ -50,18 +50,17 @@ The foundation came first, because more tests only help if everyone reads them t
 
 ### The settings we do not ship
 
-One lesson hurt in a useful way. In October, a [chaos day on flow control](https://camunda.github.io/zeebe-chaos/2026/10/15/Experiment-with-flow-control) showed that our load tests ran with settings we do not ship, so results under high load described our configuration, not the default one. That included our own [comparison of 8.7 with 8.8 and 8.9](https://camunda.github.io/zeebe-chaos/2026/08/14/Camunda-8.7-and-beyond---performance-and-reliability), published two months earlier. We removed the overrides ([camunda#66227](https://github.com/camunda/camunda/issues/66227)) and made "test what we ship" a rule.
+One lesson hurt in a useful way. In October, a [chaos day on flow control](https://camunda.github.io/zeebe-chaos/2026/10/15/Experiment-with-flow-control) showed that our load tests ran with settings we do not ship, so results under high load described our configuration, not the default one. That included our own [comparison of 8.7 with 8.8 and 8.9](https://camunda.github.io/zeebe-chaos/2026/08/14/Camunda-8.7-and-beyond---performance-and-reliability), published two months earlier. We removed the overrides that skewed the results, documented the few we keep ([camunda#66227](https://github.com/camunda/camunda/issues/66227)), and made "test what we ship" a rule.
 
 ## 2. Measure what users feel
 
-"The pod is up" is not a reliability signal. The metric we rely on most today is **data availability**: how long until a process instance's data can be queried after it happened. For users, that is the difference between "my process ran" and "I can see that it ran". We introduced it at the turn of the year, and it now has a target of 5 seconds at the 99th percentile, which means that 99% of the measurements are faster. The [first chaos day on it](https://camunda.github.io/zeebe-chaos/2026/01/08/Experimenting-with-data-availability-metric) already found three problems, among them a fresh regression that limited the maximum throughput.
+"The pod is up" is not a reliability signal. The metric we rely on most today is **data availability**: how long until a process instance's data can be queried after it happened. For users, that is the difference between "my process ran" and "I can see that it ran". We introduced it at the turn of the year, and it now has a target of 5 seconds at the 99th percentile, which means that 99% of the measurements are faster. The [first chaos day on it](https://camunda.github.io/zeebe-chaos/2026/01/08/Experimenting-with-data-availability-metric) already found two new problems, one of them a fresh regression that limited the maximum throughput.
 
-Around it we defined 23 key metrics ([metrics.md](https://github.com/camunda/camunda/blob/main/load-tests/docs/metrics.md)) and report the most important ones to Slack after every daily test. Basic alerts, for example on processing lag, run next to them. Together they paid off: one of these alerts kept firing in the daily tests, and comparing 30 days of daily results showed a processing latency regression of 3x to 16x ([camunda#59358](https://github.com/camunda/camunda/issues/59358)) after a change to write retries.
+Around it we defined 23 key metrics ([metrics.md](https://github.com/camunda/camunda/blob/main/load-tests/docs/metrics.md)) and report the most important ones to Slack after every daily test. Basic alerts, for example on processing lag, run next to them. Together they paid off: one of these alerts kept firing in the daily tests, and comparing 30 days of daily results showed a processing latency regression of 3x to 16x ([camunda#59358](https://github.com/camunda/camunda/issues/59358)). The investigation led to single records that take up to half a second to process.
 
-Some of what the tests caught was serious. Three of the bugs were rated critical, and all three are fixed:
+Some of what the tests caught was serious. Two critical bugs stand out, and both are fixed:
 
-- **The exporter that stopped** ([camunda#44169](https://github.com/camunda/camunda/issues/44169)). The Camunda exporter, the component that writes process data to the database behind search, crashed. A weekly test showed much lower load than its siblings, and that is how we noticed.
-- **A restart that broke a partition** ([camunda#49033](https://github.com/camunda/camunda/issues/49033)). Restarting Elasticsearch in the daily test made the exporter fail, and with it a partition, one of the slices a cluster splits its data into.
+- **A restart that broke a partition** ([camunda#49033](https://github.com/camunda/camunda/issues/49033)). Restarting Elasticsearch in the daily test made the exporter, the component that writes process data to the database behind search, fail, and with it a partition, one of the slices a cluster splits its data into.
 - **Duplicate keys after a restart** ([camunda#55352](https://github.com/camunda/camunda/issues/55352)). After a PostgreSQL restart, the exporter hit duplicate primary keys, and the weekly test caught it.
 
 In total, 153 GitHub issues opened since December 2025 are labeled as found by our load tests and chaos days, and 100 of them are already closed.
@@ -70,7 +69,7 @@ In total, 153 GitHub issues opened since December 2025 are labeled as found by o
 
 ## 3. Test the product users run
 
-As the foundation grew, we widened the coverage, because a test only tells you about the setup it runs. Elasticsearch was covered from the start. During the year we added OpenSearch, PostgreSQL and a mode without secondary storage (the database behind search, Operate and Tasklist), then the full default setup with Optimize, login through OpenID Connect (OIDC) and Connectors, and weekly tests for the stable branches. Each storage brought its own class of bugs, from exporter failures on database restarts to a mode that no longer deployed with the Helm chart. Finding them in our tests is what the coverage is for.
+As the foundation grew, we widened the coverage, because a test only tells you about the setup it runs. Elasticsearch was covered from the start. During the year we added OpenSearch, PostgreSQL and a mode without secondary storage (the database behind search, Operate and Tasklist), then the full default setup with Optimize, Keycloak as the login provider, and Connectors (deployed, but not under load yet), and weekly tests for the stable branches. Each storage brought its own class of bugs, from exporter failures on database restarts to a mode that no longer deployed with the Helm chart. Finding them in our tests is what the coverage is for.
 
 The picture shows what our tests and chaos days covered a year ago, what we added, and what is still missing:
 
@@ -99,17 +98,17 @@ This is one of the first questions Camunda users ask, and this year we put our a
 - **Answers that were missing**: [disk IOPS](https://github.com/camunda/camunda-docs/pull/10220), [REST or gRPC](https://github.com/camunda/camunda-docs/pull/10767), the [cost of Optimize](https://github.com/camunda/camunda-docs/pull/9227), and [physical tenants](https://github.com/camunda/camunda-docs/pull/10172), written by Deepthi.
 - **The why behind the numbers**: a new [data flow page](https://docs.camunda.io/docs/components/best-practices/architecture/data-flow/) explains what drives sizing.
 
-Optimize was the biggest single factor. [Enabling Optimize](https://camunda.github.io/zeebe-chaos/2026/06/10/Impact-of-Optimize-on-Camunda/) cost 22% throughput under stress and made Elasticsearch hold 3.6 times more data. A series of experiments traced most of the disk use to object variable flattening, which stores every field of a nested variable as a variable of its own; in a [controlled test](https://camunda.github.io/zeebe-chaos/2026/07/09/Optimize-Object-Variable-Flattening), turning it off cut Optimize's share of the disk from 63% to 8%. It is [off by default on Self-Managed from 8.10](https://github.com/camunda/camunda/pull/60587).
+Optimize has a large effect on sizing. [Enabling Optimize](https://camunda.github.io/zeebe-chaos/2026/06/10/Impact-of-Optimize-on-Camunda/) cost 22% throughput under stress. Under a realistic workload, Elasticsearch held 3.6 times more data after two days. A series of experiments traced most of the disk use to object variable flattening, which stores every field of a nested variable as a variable of its own; in a [controlled test](https://camunda.github.io/zeebe-chaos/2026/07/09/Optimize-Object-Variable-Flattening), turning it off cut Optimize's share of the disk from 63% to 8%. It is [off by default on Self-Managed from 8.10](https://github.com/camunda/camunda/pull/60587).
 
-The same tests found two Optimize bugs: an import that lost data for good when it fell too far behind ([camunda#56443](https://github.com/camunda/camunda/issues/56443)) and an index layout that runs out of Elasticsearch shards, the pieces an index is split into, at scale ([camunda#54271](https://github.com/camunda/camunda/issues/54271)).
+Our tests also found two Optimize bugs: an import that lost data for good when it fell too far behind ([camunda#56443](https://github.com/camunda/camunda/issues/56443)) and an index layout that runs out of Elasticsearch shards, the pieces an index is split into, at scale ([camunda#54271](https://github.com/camunda/camunda/issues/54271)).
 
 Workers count as well: [idle workers add load](https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load) even when they do nothing, and job streaming removes almost all of it. The [docs](https://github.com/camunda/camunda-docs/pull/11047) now explain why.
 
 ### REST: test the API we recommend
 
-Camunda 8 clients can talk to the cluster over REST or gRPC, a binary protocol. REST is the API we recommend, but our load tests used gRPC by default. In April we [switched them to REST](https://github.com/camunda/camunda/pull/49938) to test what our users use, and learned a lot on the way. A [chaos day](https://camunda.github.io/zeebe-chaos/2026/04/02/REST-API-and-OIDC) before the switch traced throughput drops to a bug in the Java client that sent expired tokens under high load. We also saw that the security filters that run on every REST request [cost a lot of CPU](https://github.com/camunda/camunda/issues/35067).
+Camunda 8 clients can talk to the cluster over REST or gRPC, a binary protocol. REST is the API we recommend, but our load tests used gRPC by default. In April we [switched them to REST](https://github.com/camunda/camunda/pull/49938) to test what our users use, and learned a lot on the way. A [chaos day](https://camunda.github.io/zeebe-chaos/2026/04/02/REST-API-and-OIDC) before the switch traced throughput drops to a bug in the Java client that sent expired tokens under high load. The security filters that run on every REST request were a cost we had known about since 2025. They took about 40% of the CPU profile back then, 13% in April, and only [about 8% in October](https://github.com/camunda/camunda/issues/35067).
 
-That slowdown was large enough to hide other regressions. So we moved the weekly and release tests back to gRPC for a while and kept REST in the daily tests, where the gap stayed visible. After performance work on the REST path, REST became [the default again](https://github.com/camunda/camunda/pull/61457) in September, for every version except 8.7. The remaining difference is now in the [sizing docs](https://github.com/camunda/camunda-docs/pull/10767): REST uses about 10 to 15% more broker CPU.
+In our tests, REST was slow enough to hide other regressions. So we moved the weekly and release tests back to gRPC for a while and kept REST in the daily tests, where the gap stayed visible. After performance work on the REST path, REST became [the default again](https://github.com/camunda/camunda/pull/61457) in September, for every version except 8.7. The remaining difference is now in the [sizing docs](https://github.com/camunda/camunda-docs/pull/10767): REST uses about 10 to 15% more broker CPU.
 
 We also learned to verify the instrument before blaming the product. Identical clusters gave different results because the [machines below them were not identical](https://camunda.github.io/zeebe-chaos/2026/11/19/Identical-clusters-n2-CPU-lottery). And two later REST anomalies came from our own load tester, once from [requests piling up in its queue](https://camunda.github.io/zeebe-chaos/2026/10/01/Investigating-load-tester-limits) and once from [reads and writes sharing one client](https://camunda.github.io/zeebe-chaos/2026/10/08/REST-Performance-validating-with-k6).
 
@@ -117,20 +116,20 @@ We also learned to verify the instrument before blaming the product. Identical c
 
 A practice that depends on a few people does not scale to 15 teams. So we spent a lot of time on the boring part: one workflow per purpose (daily stress, weekly endurance, release, PR benchmarks), tests that check the generated setup of every stable branch and that it still starts, [`loadtestctl`](https://github.com/camunda/camunda/pull/64900) so that checking a running test and reporting on it is a command and not a ritual, quick load tests on pull requests, [k6](https://k6.io) as a second load generator, and automatic cleanup so tests stay cheap.
 
-Much of it now runs on a schedule. In December 2025 we started 10 load tests per week automatically, all of the main branch with Elasticsearch. Today it is 54 per week, across five versions, three secondary storages and the mode without one, REST and gRPC, Kubernetes and Amazon ECS, and one or two regions. The daily results are collected, compared and posted to Slack without anyone touching them. A pull request can get the same treatment: a label starts a load test, and a comment on the pull request compares the result with the daily test of the same setup.
+Much of it now runs on a schedule. In December 2025 we started 10 load tests per week automatically, all against the main branch with Elasticsearch. Today it is 54 per week, across five versions, three secondary storages and the mode without one, REST and gRPC, Kubernetes and Amazon ECS, and one or two regions. The daily results are collected, compared and posted to Slack without anyone touching them. A pull request can get the same treatment: a label starts a load test, and a comment on the pull request compares the result with the daily test of the same setup.
 
 The number we care about most is a different one: how often people start a test themselves. From April to November they started about 2,000 successful load test runs by hand, and 72% of them came from 33 engineers outside our team. By hand means that a person started the test in GitHub Actions. Scheduled tests and tests on pull requests are not included, and our run history starts in April. The logs of our test clusters go back further: from December 2025 to March 2026, people created more than 1,000 test environments by hand.
 
 ![Successful load test runs per month and the number of people starting them](adoption.png)
 
-Some of the core teams already build their own tests on top: engineers working on our Amazon ECS deployment added a weekly load test for it, and a partner team added tests for physical tenants, isolated tenants that share one cluster, to see how much a noisy one affects its neighbours. The first field engineers use our tooling in customer conversations as well. Now we want to bring it to a wider audience.
+Some of the core teams already build their own tests on top: engineers working on our Amazon ECS deployment added a weekly load test for it, and a partner team added tests for physical tenants, isolated tenants that share one cluster, to see how much a noisy one affects its neighbours. Our tooling is already used in the field as well. Now we want to bring it to a wider audience.
 
 ## Where we are now
 
 | Goal | What we achieved |
 |---|---|
 | Holistic coverage | The Orchestration Cluster with Optimize, three secondary storages and the no-storage mode, stable branches; next: SaaS, Connectors under load and the web applications |
-| Reliability practices | Test types defined, realistic workload, vanilla configuration |
+| Reliability practices | Test types defined, realistic workload, tests that run with the settings we ship |
 | Enhanced observability | Data availability, 23 key metrics, daily reports and basic alerts; next: service level objectives (SLOs) agreed with the product teams |
 | Chaos engineering | 27 posts, among them disks, restarts, worker outages, backups and large state; next: harder failure modes |
 | Performance optimization | Optimize default changed, protocol and worker guidance, tested sizing tables |
@@ -141,7 +140,7 @@ Some of the core teams already build their own tests on top: engineers working o
 Not everything worked out this year. The basics took longer than we had hoped, so three topics from our list are still ahead of us:
 
 - **Harder chaos experiments**: network partitions, data corruption and cascading failures.
-- **SaaS test coverage**: load tests against our SaaS environment do not run every week yet ([camunda#42277](https://github.com/camunda/camunda/issues/42277)).
+- **More coverage**: load tests against our SaaS environment do not run every week yet ([camunda#42277](https://github.com/camunda/camunda/issues/42277)), and Connectors and the web applications are not under load yet.
 - **Clear SLOs**: data availability has a target, but the other metrics do not have one that we agreed on with the product teams ([camunda#43997](https://github.com/camunda/camunda/issues/43997)).
 
 Two more topics came out of this year's work:
@@ -172,13 +171,13 @@ This was a team effort, by a team of two to three engineers and many people arou
 [![Matthew](https://github.com/mkavanagh.png?size=80)](https://github.com/mkavanagh)
 [![Alexandre](https://github.com/ajanoni-camunda.png?size=80)](https://github.com/ajanoni-camunda)
 
-[Jon](https://github.com/multani) hardened our load test setup and the infrastructure below it, built the SLO foundation and the k6 load testing path, made our chaos tooling secure, and did many things more. Thank you, Jon, without you we would not be here.
+[Jon](https://github.com/multani) hardened our load test setup and the infrastructure below it, built the SLO foundation and the k6 load testing path, made our chaos tooling secure, and did many more things. Thank you, Jon, without you we would not be here.
 
 [Pranjal](https://github.com/pranjalg13) drove the Optimize metrics, the quick PR load tests and the first rounds of sizing tests. [Tanya](https://github.com/tanya-marfel) joined in December, has already been part of the large-state experiments, and is writing [guidelines and a skill](https://github.com/camunda/camunda/pull/73347) for reviewing the reliability of client and gateway code to improve overall quality and find issues earlier.
 
 [Patrick](https://github.com/kellervater) from our Infra team set up the new GKE clusters that our load tests run on and drove the move to them. Every test in this post that ran there builds on that work.
 
-[Max](https://github.com/MaxTru) [restructured the sizing guide](https://github.com/camunda/camunda-docs/pull/8202) and wrote the first new version together with us. Much of what we measured this year found its place there.
+[Max](https://github.com/MaxTru) started the new sizing guide and wrote its first version together with us. Much of what we measured this year found its place there.
 
 [Carlo](https://github.com/entangled90), a distributed systems engineer, worked with us on performance questions, investigated incidents and made several improvements. [Sebastian Bathke](https://github.com/megglos), a field engineer, pushed for the REST fixes, brought throughput and query latency targets from real projects, made it possible to [run your own process models and workload](https://github.com/camunda/camunda/pull/72989) with our load tester, and already uses it in the field.
 
@@ -188,11 +187,11 @@ This was a team effort, by a team of two to three engineers and many people arou
 
 [John](https://github.com/lilspikey) ran more load tests than anyone else outside our team, almost 300 since April, to check changes to data availability, archiving and the relational database exporter while building them. [Yohan](https://github.com/yohanfernando) added the [option to run our load tests with OpenSearch](https://github.com/camunda/camunda/pull/43699) and keeps using them for the work on archiving. That is what we hoped for: engineers who use load tests to build a product with confidence and quality.
 
-Together with John, our heaviest users were [Matthew](https://github.com/mkavanagh), [Alexandre](https://github.com/ajanoni-camunda), Houssain and Carlo:
+Together with John, our heaviest users outside the team were [Matthew](https://github.com/mkavanagh), [Alexandre](https://github.com/ajanoni-camunda), Houssain and Carlo:
 
 ![Top 5 load test users outside our team, April to November 2026: John 298, Matthew 201, Alexandre 179, Houssain 100, Carlo 81](top-users.png)
 
-Many others across Camunda supported us along the way. Without you we would not be here. Thank you, everyone!
+Many others across Camunda supported us along the way. Thank you, everyone!
 
 We are full of energy and ideas, and we look forward to the next year of reliability testing.
 
