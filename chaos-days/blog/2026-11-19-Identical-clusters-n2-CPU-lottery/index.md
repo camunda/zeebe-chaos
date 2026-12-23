@@ -39,7 +39,7 @@ Every run starts with a short overload, while the brokers warm up. On a good day
 
 Half of these ten runs got stuck. The others were not all perfect, but clearly better. The brokers of a stuck cluster were throttled much more, and they processed about a quarter fewer records with the same amount of CPU.
 
-The chart shows our test without secondary storage, which means without a database such as Elasticsearch behind the brokers. We saw the effect most clearly there, because the throughput depends mainly on the CPU of the brokers.
+The chart shows our test without secondary storage, which means without a database such as Elasticsearch behind the brokers. We saw the effect most clearly there, because the throughput depends mainly on the CPU of the brokers. The cluster had three brokers with 3 CPUs each and three partitions, and the test started 500 process instances per second.
 
 #### It was not the cluster
 
