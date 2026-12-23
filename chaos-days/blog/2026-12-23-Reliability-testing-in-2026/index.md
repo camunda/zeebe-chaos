@@ -50,7 +50,7 @@ The foundation came first, because more tests only help if everyone reads them t
 | **Maximum test** | How much can it take? | The same stress workload, well above the capacity | When we look for the limit or judge a specific change |
 | **Endurance test** | Does it drift over days and weeks? | A realistic process with a realistic payload | Weekly, and for every release |
 
-We checked the realistic workload against real usage data before we relied on it.
+This year we validated the realistic workload with our field teams and against real usage data: it puts more load on a cluster than most of our customers do.
 
 ### The settings we do not ship
 
