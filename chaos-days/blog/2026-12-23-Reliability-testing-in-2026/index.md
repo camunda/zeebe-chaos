@@ -34,6 +34,12 @@ This is how the year looked, month by month:
 
 ![2026 in three lanes: foundation, coverage and enablement, with the milestones of the year](swimlanes.png)
 
+Three stories from this year stand out, and we tell them in more detail below:
+
+- **The settings we do not ship** (section 1): our load tests ran with their own configuration, and we had to correct results we had already published.
+- **Sizing** (section 5): tested values replaced estimates, and one Optimize default changed on the way.
+- **REST** (section 5): testing the API that we recommend showed us how far it was behind, and helped to close most of the gap.
+
 ## 1. Agree on what a test means
 
 The foundation came first, because more tests only help if everyone reads them the same way. We wrote down what reliability testing means for us ([reliability testing docs](https://github.com/camunda/camunda/blob/main/docs/testing/reliability-testing.md)) and split our tests by the question they answer:
@@ -41,6 +47,8 @@ The foundation came first, because more tests only help if everyone reads them t
 - **Stress tests** push to the maximum for a bounded time: how much can it take?
 - **Regression tests** run at a fixed rate below the measured capacity: did this change make the same workload worse?
 - **Endurance tests** run a realistic workload for days: does it drift? We checked that workload against real usage data before we relied on it.
+
+### The settings we do not ship
 
 One lesson hurt in a useful way. In October, a [chaos day on flow control](https://camunda.github.io/zeebe-chaos/2026/10/15/Experiment-with-flow-control) showed that our load tests ran with settings we do not ship, so results under high load described our configuration, not the default one. That included our own [comparison of 8.7 with 8.8 and 8.9](https://camunda.github.io/zeebe-chaos/2026/08/14/Camunda-8.7-and-beyond---performance-and-reliability), published two months earlier. We removed the overrides ([camunda#66227](https://github.com/camunda/camunda/issues/66227)) and made "test what we ship" a rule.
 
@@ -82,24 +90,28 @@ Some failures we did not inject but met anyway: preemptible machines are reclaim
 
 The most useful results changed defaults or guidance, not only bugs.
 
-**Optimize.** [Enabling Optimize](https://camunda.github.io/zeebe-chaos/2026/06/10/Impact-of-Optimize-on-Camunda/) cost 22% throughput under stress and made Elasticsearch hold 3.6 times more data. A series of experiments traced most of the disk use to object variable flattening; in a [controlled test](https://camunda.github.io/zeebe-chaos/2026/07/09/Optimize-Object-Variable-Flattening), turning it off cut Optimize's share of the disk from 63% to 8%. It is [off by default on Self-Managed from 8.10](https://github.com/camunda/camunda/pull/60587).
+### Sizing: how big does my cluster need to be?
 
-The same tests found two Optimize bugs: an import that lost data for good when it fell too far behind ([camunda#56443](https://github.com/camunda/camunda/issues/56443)) and an index layout that runs out of Elasticsearch shards at scale ([camunda#54271](https://github.com/camunda/camunda/issues/54271)).
-
-**REST and gRPC.** Camunda 8 clients can talk to the cluster over REST or gRPC. REST is the API we recommend, but our load tests used gRPC by default. In April we [switched them to REST](https://github.com/camunda/camunda/pull/49938) to test what our users use, and learned a lot on the way. A [chaos day](https://camunda.github.io/zeebe-chaos/2026/04/02/REST-API-and-OIDC) before the switch traced throughput drops to a bug in the Java client that sent expired tokens under high load. We also saw that the security filters that run on every REST request [cost a lot of CPU](https://github.com/camunda/camunda/issues/35067).
-
-That slowdown was large enough to hide other regressions. So we moved the weekly and release tests back to gRPC for a while and kept REST in the daily tests, where the gap stayed visible. After performance work on the REST path, REST became [the default again](https://github.com/camunda/camunda/pull/61457) in September, for every version except 8.7. The remaining difference is now in the [sizing docs](https://github.com/camunda/camunda-docs/pull/10767): REST uses about 10 to 15% more broker CPU.
-
-We also learned to verify the instrument before blaming the product. Identical clusters gave different results because the [machines below them were not identical](https://camunda.github.io/zeebe-chaos/2026/11/19/Identical-clusters-n2-CPU-lottery). And two later REST anomalies came from our own load tester, once from [requests piling up in its queue](https://camunda.github.io/zeebe-chaos/2026/10/01/Investigating-load-tester-limits) and once from [reads and writes sharing one client](https://camunda.github.io/zeebe-chaos/2026/10/08/REST-Performance-validating-with-k6).
-
-**Job workers.** [Idle workers add load](https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load) even when they do nothing, and job streaming removes almost all of it. The [docs](https://github.com/camunda/camunda-docs/pull/11047) now explain why.
-
-**Sizing.** "How big does my cluster need to be?" is one of the first questions Camunda users ask, and this year we put our answer on a new level. The old guidance rested on an older SaaS setup and an "illustrative" table. In spring, [Max](https://github.com/MaxTru) [restructured the sizing guide](https://github.com/camunda/camunda-docs/pull/8202), and we built on that all year:
+This is one of the first questions Camunda users ask, and this year we put our answer on a new level. The old guidance rested on an older SaaS setup and an "illustrative" table. In spring, [Max](https://github.com/MaxTru) [restructured the sizing guide](https://github.com/camunda/camunda-docs/pull/8202), and we built on that all year:
 
 - **One place to look**: the separate resource planning page is now [part of the sizing guide](https://github.com/camunda/camunda-docs/pull/9587).
 - **Tested values**: the [baseline tables](https://github.com/camunda/camunda-docs/pull/9867) show what our load tests run with, with [one tab per secondary storage](https://github.com/camunda/camunda-docs/pull/10099).
 - **Answers that were missing**: [disk IOPS](https://github.com/camunda/camunda-docs/pull/10220), [REST or gRPC](https://github.com/camunda/camunda-docs/pull/10767), the [cost of Optimize](https://github.com/camunda/camunda-docs/pull/9227), and [physical tenants](https://github.com/camunda/camunda-docs/pull/10172), written by Deepthi.
 - **The why behind the numbers**: a new [data flow page](https://docs.camunda.io/docs/components/best-practices/architecture/data-flow/) explains what drives sizing.
+
+Optimize was the biggest single factor. [Enabling Optimize](https://camunda.github.io/zeebe-chaos/2026/06/10/Impact-of-Optimize-on-Camunda/) cost 22% throughput under stress and made Elasticsearch hold 3.6 times more data. A series of experiments traced most of the disk use to object variable flattening; in a [controlled test](https://camunda.github.io/zeebe-chaos/2026/07/09/Optimize-Object-Variable-Flattening), turning it off cut Optimize's share of the disk from 63% to 8%. It is [off by default on Self-Managed from 8.10](https://github.com/camunda/camunda/pull/60587).
+
+The same tests found two Optimize bugs: an import that lost data for good when it fell too far behind ([camunda#56443](https://github.com/camunda/camunda/issues/56443)) and an index layout that runs out of Elasticsearch shards at scale ([camunda#54271](https://github.com/camunda/camunda/issues/54271)).
+
+Workers count as well: [idle workers add load](https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load) even when they do nothing, and job streaming removes almost all of it. The [docs](https://github.com/camunda/camunda-docs/pull/11047) now explain why.
+
+### REST: test the API we recommend
+
+Camunda 8 clients can talk to the cluster over REST or gRPC. REST is the API we recommend, but our load tests used gRPC by default. In April we [switched them to REST](https://github.com/camunda/camunda/pull/49938) to test what our users use, and learned a lot on the way. A [chaos day](https://camunda.github.io/zeebe-chaos/2026/04/02/REST-API-and-OIDC) before the switch traced throughput drops to a bug in the Java client that sent expired tokens under high load. We also saw that the security filters that run on every REST request [cost a lot of CPU](https://github.com/camunda/camunda/issues/35067).
+
+That slowdown was large enough to hide other regressions. So we moved the weekly and release tests back to gRPC for a while and kept REST in the daily tests, where the gap stayed visible. After performance work on the REST path, REST became [the default again](https://github.com/camunda/camunda/pull/61457) in September, for every version except 8.7. The remaining difference is now in the [sizing docs](https://github.com/camunda/camunda-docs/pull/10767): REST uses about 10 to 15% more broker CPU.
+
+We also learned to verify the instrument before blaming the product. Identical clusters gave different results because the [machines below them were not identical](https://camunda.github.io/zeebe-chaos/2026/11/19/Identical-clusters-n2-CPU-lottery). And two later REST anomalies came from our own load tester, once from [requests piling up in its queue](https://camunda.github.io/zeebe-chaos/2026/10/01/Investigating-load-tester-limits) and once from [reads and writes sharing one client](https://camunda.github.io/zeebe-chaos/2026/10/08/REST-Performance-validating-with-k6).
 
 ## 6. Make it run without us
 
