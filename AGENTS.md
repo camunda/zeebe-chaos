@@ -25,7 +25,7 @@ chaos-days/
 (see `go-chaos/README.md` for the `make build`/`make test`/`release.sh` commands). The blog is
 built and published via `.github/workflows/buildChaosBlog.yml` and `publish-blog.yml`.
 
-To start a new chaos-day post, run `chaos-days/newPost.sh "<Title>"` from `chaos-days/`. It copies
+To start a new chaos-day post, run `./newPost.sh "<Title>"` from `chaos-days/`. It copies
 `templates/YYYY-MM-DD-template.md` into `blog/<current-date>-<title>/index.md`, substituting the
 date and title.
 
@@ -60,8 +60,9 @@ experiment.
 Use the [`chaos-day-post`](.agents/skills/chaos-day-post/SKILL.md) skill to write, revise or review a
 post. It has the steps and the parts of a post. The rules in short:
 
-- **One red line.** A post answers one question. Tell it in the past tense: what we saw, what we
-  excluded, what we found, what we changed. Link to other causes and details instead of retelling them.
+- **One red line.** A post answers one question. Tell it in the past tense: what we wanted to
+  know, what we did, what we found, what the reader can do. Link to other causes and details instead
+  of retelling them.
 - **Write for a reader who was not there.** Explain a term where it is first used, and leave out the
   dates, names and measurements that the point does not need.
 - **Takeaway first.** The TL;DR holds the findings with at most a few rounded numbers. Put the
