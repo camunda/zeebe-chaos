@@ -226,3 +226,4 @@ We are full of energy and ideas, and we look forward to the next year of reliabi
 | **27** | chaos day posts, written by 8 authors |
 | **23** | key metrics to judge a test |
 | **5** | versions under test: 8.7, 8.8, 8.9, 8.10 and the next one |
+| **3** | engineers in our team, at most, at any one time |
