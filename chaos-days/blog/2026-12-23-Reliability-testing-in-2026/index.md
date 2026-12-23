@@ -164,6 +164,7 @@ This was a team effort, by a team of two to three engineers and many people arou
 [![Lena](https://github.com/lenaschoenburg.png?size=80)](https://github.com/lenaschoenburg)
 [![John](https://github.com/lilspikey.png?size=80)](https://github.com/lilspikey)
 [![Yohan](https://github.com/yohanfernando.png?size=80)](https://github.com/yohanfernando)
+[![Christian](https://github.com/stoerti.png?size=80)](https://github.com/stoerti)
 [![Matthew](https://github.com/mkavanagh.png?size=80)](https://github.com/mkavanagh)
 [![Alexandre](https://github.com/ajanoni-camunda.png?size=80)](https://github.com/ajanoni-camunda)
 
@@ -181,7 +182,7 @@ This was a team effort, by a team of two to three engineers and many people arou
 
 [Deepthi](https://github.com/deepthidevaki) added the weekly [ECS load test](https://github.com/camunda/camunda/pull/51755) and the first [physical tenant option](https://github.com/camunda/camunda/pull/57302), and wrote the sizing guidance for physical tenants. [Houssain](https://github.com/houssain-barouni) extended the option to [any number of tenants and every storage type](https://github.com/camunda/camunda/pull/61166), and [Panos](https://github.com/panagiotisgts) contributed the [dual-region support](https://github.com/camunda/camunda/pull/66377). [Lena](https://github.com/lenaschoenburg) used our load tests regularly, found bugs with them, and wrote a chaos day post on [recovery time with different backup schedules](https://camunda.github.io/zeebe-chaos/2026/03/19/RTO-with-varying-backup-schedules).
 
-[John](https://github.com/lilspikey) ran more load tests than anyone else outside our team, more than 500 since December 2025, to check changes to data availability, archiving and the relational database exporter while building them. [Yohan](https://github.com/yohanfernando) added the [option to run our load tests with OpenSearch](https://github.com/camunda/camunda/pull/43699) and keeps using them for the work on archiving. That is what we hoped for: engineers who use load tests to build a product with confidence and quality.
+[John](https://github.com/lilspikey) ran more load tests than anyone else outside our team, more than 500 since December 2025, to check changes to data availability, archiving and the relational database exporter while building them. [Yohan](https://github.com/yohanfernando) added the [option to run our load tests with OpenSearch](https://github.com/camunda/camunda/pull/43699) and keeps using them for the work on archiving. [Christian](https://github.com/stoerti) brought the relational databases into our load tests: [PostgreSQL first](https://github.com/camunda/camunda/pull/43005), then [MySQL, MariaDB, SQL Server and Oracle](https://github.com/camunda/camunda/pull/49216). That is what we hoped for: engineers who use load tests to build a product with confidence and quality.
 
 Together with John, our heaviest users outside the team were Houssain, [Matthew](https://github.com/mkavanagh), [Alexandre](https://github.com/ajanoni-camunda) and Carlo:
 
