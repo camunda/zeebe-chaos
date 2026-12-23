@@ -57,7 +57,10 @@ In each section:
 
 ## 4. Review
 
-- Get one review from somebody who does not know the experiment, a person or a fresh agent. Ask where they got lost, not only what is wrong.
+- Before you open the PR, let a fresh agent review the post, if possible one with a different model than the one that wrote it. The team often runs the experiment together, so the agent takes the place of a reader who was not there. Give it the post and the data behind it, but not your conclusion. Ask for:
+  - places where a reader who only has the post gets lost
+  - claims that go further than the data
+  - numbers that do not match between text, tables and charts
 - Check each finding against the data before changing the post.
 - For a comment that asks for more detail, add at most one sentence, and only if the reader cannot follow the post without it. Otherwise answer in the thread.
 - Read the post once from start to end after the last change, because single fixes break the red line.
