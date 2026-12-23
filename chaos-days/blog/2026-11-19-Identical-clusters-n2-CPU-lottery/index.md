@@ -88,7 +88,7 @@ Our first idea was to move the tests to a zone that looked clean. That did not h
 
 What helped was choosing the CPU platform. The `n2` family runs on [two platforms](https://docs.cloud.google.com/compute/docs/general-purpose-machines#n2_series), Cascade Lake and the newer Ice Lake. Without a minimum platform, small machines normally get Cascade Lake, and that is where we found both the fast and the slow nodes. We set `min_cpu_platform` to Ice Lake for all our `n2` node pools and benchmarked the nodes again. The slow group was gone.
 
-That alone did not make every run clean. We also had to give the brokers more CPU and remove limits in our own test setup. Since then, identical clusters are within about 10% of each other, as we expected in the first place.
+That alone did not make every run clean. We also had to give the brokers more CPU and remove bottlenecks in our own test setup. Since then, identical clusters are within about 10% of each other, as we expected in the first place.
 
 #### What we could not explain
 
