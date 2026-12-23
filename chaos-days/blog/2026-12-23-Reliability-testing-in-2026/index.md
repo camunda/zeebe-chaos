@@ -140,6 +140,7 @@ This was a team effort, by a team of two to three engineers and many people arou
 [![Jon](https://github.com/multani.png?size=80)](https://github.com/multani)
 [![Pranjal](https://github.com/pranjalg13.png?size=80)](https://github.com/pranjalg13)
 [![Tanya](https://github.com/tanya-marfel.png?size=80)](https://github.com/tanya-marfel)
+[![Patrick](https://github.com/kellervater.png?size=80)](https://github.com/kellervater)
 [![Carlo](https://github.com/entangled90.png?size=80)](https://github.com/entangled90)
 [![Sebastian](https://github.com/megglos.png?size=80)](https://github.com/megglos)
 [![Falko](https://github.com/falko.png?size=80)](https://github.com/falko)
@@ -155,6 +156,8 @@ This was a team effort, by a team of two to three engineers and many people arou
 [Jon](https://github.com/multani) hardened our load test setup and the infrastructure below it, built the SLO foundation and the k6 load testing path, made our chaos tooling secure, and did many things more. Thank you, Jon, without you we would not be here.
 
 [Pranjal](https://github.com/pranjalg13) drove the Optimize metrics, the quick PR load tests and the first rounds of sizing tests. [Tanya](https://github.com/tanya-marfel) joined in December, has already been part of the large-state experiments, and is writing [guidelines and a skill](https://github.com/camunda/camunda/pull/73347) for reviewing the reliability of client and gateway code to improve overall quality and find issues earlier.
+
+[Patrick](https://github.com/kellervater) from our Infra team set up the new GKE clusters that our load tests run on and drove the move to them. Every test in this post that ran there builds on that work.
 
 [Carlo](https://github.com/entangled90), a distributed systems engineer, worked with us on performance questions, investigated incidents and made several improvements. [Sebastian Bathke](https://github.com/megglos), a field engineer, pushed for the REST fixes, brought throughput and query latency targets from real projects, made it possible to [run your own process models and workload](https://github.com/camunda/camunda/pull/72989) with our load tester, and already uses it in the field.
 
