@@ -38,7 +38,7 @@ Three stories from this year stand out, and we tell them in more detail below:
 
 - **The settings we do not ship** (section 1): our load tests ran with their own configuration, which had drifted away from a default installation. We only learned that along the way.
 - **Sizing** (section 5): tested values replaced estimates, answered open questions and showed what single components, like Optimize, cost the whole system.
-- **Protocols** (section 5): it makes a difference whether you use REST or gRPC, and whether workers get their jobs by push or by polling. We tested several of these combinations over the year.
+- **Protocols** (section 5): it makes a difference whether you use REST or gRPC, and whether workers get their jobs by push or by polling. We tested several of these combinations over the year, and found a series of bugs in the Java client and its job workers on the way.
 
 ## 1. Define the foundations
 
@@ -127,6 +127,16 @@ Camunda 8 clients can talk to the cluster over REST or gRPC, a binary protocol. 
 In our tests, REST was slow enough to hide other regressions. So we moved the weekly and release tests back to gRPC for a while and kept REST in the daily tests, where the gap stayed visible. After performance work on the REST path, REST became [the default again](https://github.com/camunda/camunda/pull/61457) in September, for every version except 8.7. The remaining difference is now in the [sizing docs](https://github.com/camunda/camunda-docs/pull/10767): REST uses about 10 to 15% more broker CPU, and reaches up to about 14% less throughput once the brokers run out of CPU.
 
 How workers get their jobs matters as well. They can poll for jobs over REST or gRPC, or have the cluster push jobs to them. On 8.7, we compared the three with [idle workers](https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load), which cost CPU even when there is nothing to do: long polling over REST was the most expensive, over gRPC it was clearly cheaper, and job push removed almost all of the overhead. The [docs](https://github.com/camunda/camunda-docs/pull/11047) now explain why.
+
+Testing these paths under load and under failure also uncovered more than a dozen bugs in the Java client, its job workers and the way the cluster hands out jobs. Most of them are fixed, for example:
+
+- **Workers that stopped polling for good.** A worker that used job push and polling together could stop asking for jobs after it had to reject some at its limit, and only a restart helped ([camunda#59633](https://github.com/camunda/camunda/issues/59633)). We found it in a [chaos day on worker downtime](https://camunda.github.io/zeebe-chaos/2026/08/06/worker-downtime-throughput-recovery/), together with several related bugs in how workers share their capacity between push and polling.
+- **Jobs that ran too late.** Jobs from a large poll response could wait in the worker until their activation had expired, and still run ([camunda#59634](https://github.com/camunda/camunda/issues/59634)).
+- **Jobs that were pushed too often.** The cluster pushed more jobs than were created, which led to duplicate completions ([camunda#42244](https://github.com/camunda/camunda/issues/42244)).
+- **One outage, a flood of messages.** When a single worker went down, the cluster flooded itself with notifications about available jobs ([camunda#63457](https://github.com/camunda/camunda/issues/63457)).
+- **Streams that closed every five minutes.** On 8.11, job streams were recreated every five minutes, and latency spiked each time ([camunda#73079](https://github.com/camunda/camunda/issues/73079)). We caught it while 8.11 was still in alpha.
+
+Some are still open, such as a worker that may not reconnect its job stream after the cluster closes the connection ([camunda#62648](https://github.com/camunda/camunda/issues/62648)).
 
 We also learned to verify the instrument before blaming the product. Two later REST anomalies came from our own load tester, once from [requests piling up in its queue](https://camunda.github.io/zeebe-chaos/2026/10/01/Investigating-load-tester-limits) and once from [reads and writes sharing one client](https://camunda.github.io/zeebe-chaos/2026/10/08/REST-Performance-validating-with-k6).
 
