@@ -14,7 +14,7 @@ authors: zell
 
 :::info Correction, December 23, 2026
 
-The load tests in this post ran with flow control settings that Camunda does not ship by default, and the settings differed between the versions:
+The load tests in this post ran with flow control settings that Camunda does not ship by default, and the settings differed between the versions ([setup at the time of the tests](https://github.com/camunda/camunda/tree/0ba7f13675174e3189397d4c46d1fb59d5ab0ba4/load-tests/setup)):
 
 - 8.7 ran with a write limit of 4,000 records per second and partition.
 - 8.8 and 8.9 ran with a write limit of 10,000 records per second and partition, plus throttling based on the exporter backlog.
