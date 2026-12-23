@@ -49,7 +49,7 @@ Then we compared the brokers with each other. In stuck clusters, some brokers go
 
 #### It was the node
 
-To rule out our own load, we ran a small CPU benchmark on fresh, idle `n2` nodes:
+To rule out our own load, we ran a small CPU benchmark on fresh, idle `n2-standard-4` nodes:
 
 ```bash
 sysbench cpu --threads=1 --time=15 run | grep 'events per second'
