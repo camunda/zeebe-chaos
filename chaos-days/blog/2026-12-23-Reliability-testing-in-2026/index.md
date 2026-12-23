@@ -15,6 +15,8 @@ image: ./tile.png
 
 # From some home-grown benchmarks to a reliability practice: what we built in 2026
 
+![Our year 2026 in numbers: about 6,500 load tests, 2,600 of them automated; 2,400 tests started by hand from outside our team; 153 issues found, 100 already closed; 27 chaos day posts by 8 authors; at most 3 engineers in the team at a time](tile.png)
+
 **TL;DR:** This year we explored how Camunda 8 behaves under load and under failure, and answered a lot of open questions. The answers are now in our public sizing guides, which we restructured and based on values we test. The results also started discussions that led to bug fixes and better defaults, for example in Optimize, our analytics component. Along the way, our load tests and chaos days uncovered 153 issues, among them two critical bugs that are now fixed. And the tests are no longer only ours: people outside our team started 62% of the load tests that were started by hand. A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) for reliability testing at Camunda. Here is what we achieved together, what we learned and what comes next.
 
 <!--truncate-->
@@ -39,7 +41,7 @@ This is how the year looked, month by month:
 Three stories from this year stand out, and we tell them in more detail below:
 
 - **The settings we do not ship** (section 1): our load tests ran with their own configuration, which had drifted away from a default installation. We only learned that along the way.
-- **Sizing** (section 5): tested values replaced most of the estimates, answered open questions and showed what single components, like Optimize, cost the whole system.
+- **Sizing** (section 5): tested values replaced estimates in the baseline tables, answered open questions and showed what single components, like Optimize, cost the whole system.
 - **Protocols** (section 5): it makes a difference whether clients talk to the cluster over REST or gRPC, the two protocols we support, and whether workers get their jobs by push or by polling. We tested several of these combinations over the year, and found a series of bugs in the Java client and its job workers on the way.
 
 ## 1. Define the foundations
@@ -56,20 +58,20 @@ This year we validated the realistic workload with our field teams and against r
 
 ### The settings we do not ship
 
-One lesson hurt in a useful way. In October, a [chaos day on flow control](https://camunda.github.io/zeebe-chaos/2026/10/15/Experiment-with-flow-control) showed that our load tests ran with settings we do not ship. Flow control limits how much work a cluster takes in, so that it does not overload, and we had configured it differently from the default. Our results under high load therefore described our configuration, not the default one. That included our own [comparison of 8.7 with 8.8 and 8.9](https://camunda.github.io/zeebe-chaos/2026/08/14/Camunda-8.7-and-beyond---performance-and-reliability), published two months earlier. We removed the overrides that skewed the results, documented the few we keep ([camunda#66227](https://github.com/camunda/camunda/issues/66227)), and made "test what we ship" a rule.
+One lesson hurt in a useful way. In October, a [chaos day on flow control](https://camunda.github.io/zeebe-chaos/2026/10/15/Experiment-with-flow-control) showed that our load tests ran with settings we do not ship. Flow control limits how much work a cluster takes in, so that it does not overload, and we had configured it differently from the Self-Managed default. Our results under high load therefore described our configuration, not a default installation. That included our own [comparison of 8.7 with 8.8 and 8.9](https://camunda.github.io/zeebe-chaos/2026/08/14/Camunda-8.7-and-beyond---performance-and-reliability), published two months earlier. We removed the overrides that skewed the results, documented the few we keep ([camunda#66227](https://github.com/camunda/camunda/issues/66227)), and made "test what we ship" a rule.
 
 ## 2. Measure what users feel
 
 "The pod is up" is not a reliability signal. The metric we rely on most today is **data availability**: how long it takes from creating a process instance until its data can be queried. For users, that is the difference between "my process ran" and "I can see that it ran". We introduced it at the turn of the year, and it now has a target of 5 seconds at the 99th percentile, which means that 99% of the measurements are faster. The [first chaos day on it](https://camunda.github.io/zeebe-chaos/2026/01/08/Experimenting-with-data-availability-metric) already found two new problems, one of them a fresh regression that limited the maximum throughput.
 
-Around it we defined 23 key metrics ([metrics.md](https://github.com/camunda/camunda/blob/main/load-tests/docs/metrics.md)), report the most important ones to Slack after every daily test, and run basic alerts next to them. One of these alerts caught a regression: processing backlog, lag and execution time had grown 3x to 16x ([camunda#59358](https://github.com/camunda/camunda/issues/59358)).
+Around it we defined 23 key metrics ([metrics.md](https://github.com/camunda/camunda/blob/main/load-tests/docs/metrics.md)), report the most important ones to Slack after every daily test, and run basic alerts next to them. One of these alerts caught a regression in the daily stress test: processing backlog, lag and execution time had grown 3x to 16x ([camunda#59358](https://github.com/camunda/camunda/issues/59358)), and the engine team then tuned the change behind it.
 
 Some of what the tests caught was serious. Two critical bugs stand out, and both are fixed:
 
 - **A restart that broke a partition** ([camunda#49033](https://github.com/camunda/camunda/issues/49033)). Restarting Elasticsearch in the daily test made the exporter, the component that writes process data to the database behind search, fail, and with it a partition, one of the slices a cluster splits its data into.
 - **Duplicate keys after a restart** ([camunda#55352](https://github.com/camunda/camunda/issues/55352)). After a PostgreSQL restart, the exporter hit duplicate primary keys, and the weekly test caught it.
 
-They were not the only serious ones: 44 more issues are labeled as high severity, and 30 of those are already resolved. In total, 153 GitHub issues opened since December 2025 are labeled as found by our load tests and chaos days, and 100 of them are already closed. They range from product bugs to improvements and problems in our own load test tooling.
+They were not the only serious ones: 44 more issues are labeled as high severity, and 30 of those are already resolved. In total, 153 GitHub issues opened since December 2025 are labeled as found by our load tests and chaos days, and 100 of them are already closed. The 153 range from product bugs to improvements and problems in our own load test tooling.
 
 ![Issues found by load tests and chaos days per month, split into closed and still open](discovered.png)
 
@@ -87,8 +89,8 @@ A dashed box does not mean untested: SaaS and backups were part of this year's c
 
 We published 27 chaos day posts this year, five of them by engineers from other teams, on backups, recovery time and our Amazon ECS deployment. An experiment is only worth it if something changes afterwards, so we turned the results into sizing docs, bug fixes and issues for the product teams. Our own experiments focused on failures that operators run into:
 
-- **Slow disks.** HDDs instead of SSDs [cost about 50% throughput](https://camunda.github.io/zeebe-chaos/2026/06/19/Using-slow-disk-with-Camunda/) on primary storage and about 70% on Elasticsearch. The docs now recommend SSDs with [4,000 sustained disk operations per second (IOPS) per broker](https://docs.camunda.io/docs/components/best-practices/architecture/sizing-self-managed/#disk-iops) (a node that runs the engine) for production workloads like our baseline.
-- **Rolling restarts.** Broker restarts [cut throughput sharply](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM); on SaaS, spacing them out with the Kubernetes setting `minReadySeconds` softened the impact. A [follow-up](https://camunda.github.io/zeebe-chaos/2026/11/26/Missing-client-connect-timeout) found that REST workers that connect through a headless Kubernetes Service (one without its own load balancing) could stall for minutes after a restart of the gateway, which takes the requests of the clients, because the Java client had [no connect timeout](https://github.com/camunda/camunda/issues/71329); the fix is backported to 8.8, 8.9 and 8.10.
+- **Slow disks.** HDDs instead of SSDs [cost about 50% throughput](https://camunda.github.io/zeebe-chaos/2026/06/19/Using-slow-disk-with-Camunda/) on primary storage and about 70% on Elasticsearch. The docs now recommend SSDs with [4,000 sustained disk operations per second (IOPS) per broker](https://docs.camunda.io/docs/components/best-practices/architecture/sizing-self-managed/#disk-iops), the node that runs the engine, for production workloads like our baseline.
+- **Rolling restarts.** Broker restarts [cut throughput sharply](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM); on SaaS, spacing them out with the Kubernetes setting `minReadySeconds` softened the impact. A [follow-up](https://camunda.github.io/zeebe-chaos/2026/11/26/Missing-client-connect-timeout) found that REST workers that connect through a headless Kubernetes Service (one without its own load balancing) could stall for minutes after a restart of the gateway, which receives client requests. The Java client had [no connect timeout](https://github.com/camunda/camunda/issues/71329). The fix is backported to 8.8, 8.9 and 8.10.
 - **Worker outages.** When workers come back after downtime, a backlog of jobs has to compete for them. That exposed a gap in job push, also called job streaming, where the cluster sends jobs to the workers instead of waiting for them to ask: pushed jobs never enter the pool that workers poll from ([camunda#59631](https://github.com/camunda/camunda/issues/59631), still open).
 
 Some failures we did not inject but met anyway, because they came from the machines below our clusters:
