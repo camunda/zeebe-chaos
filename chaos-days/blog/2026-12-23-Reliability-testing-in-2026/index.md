@@ -32,21 +32,25 @@ These goals had no deadline. They set a direction, and there was an order in the
 
 This is how the year looked, month by month:
 
+<!-- data availability was defined in jan 2026 -->
+<!-- realistic workload was defined in 2025 -->
 ![2026 in three lanes: foundation, coverage and enablement, with the milestones of the year](swimlanes.png)
 
 Three stories from this year stand out, and we tell them in more detail below:
 
-- **The settings we do not ship** (section 1): our load tests ran with their own configuration, and we had to correct results we had already published.
-- **Sizing** (section 5): tested values replaced estimates, and one Optimize default changed on the way.
-- **REST** (section 5): testing the API that we recommend showed us where it was behind, and since September it is the default in our load tests again.
+- **The settings we do not ship** (section 1): our load tests ran with their own configuration and diverged from the default installations (something we learned on our way through the year)
+- **Sizing** (section 5): tested values replaced estimates, covering open questions and impact on the system (like Optimize)
+- **Protocols** (section 5): it makes a difference whether to use gRPC or REST, job push for job polling, etc. We tested several scenarios and variations around this year.
 
-## 1. Agree on what a test means
+## 1. Define the foundations
 
-The foundation came first, because more tests only help if everyone reads them the same way. We wrote down what reliability testing means for us ([reliability testing docs](https://github.com/camunda/camunda/blob/main/docs/testing/reliability-testing.md)) and split our tests by the question they answer:
+The foundation came first, because more tests only help if everyone reads them the same way. We wrote down what reliability testing means for us ([reliability testing docs](https://github.com/camunda/camunda/blob/main/docs/testing/reliability-testing.md)) and split our tests by the question they answer 
 
-- **Stress tests** push to the maximum for a bounded time: how much can it take?
+- **max (stress) load tests** push to the maximum for a bounded time: how much can it take?
 - **Regression tests** run at a fixed rate below the measured capacity: did this change make the same workload worse?
 - **Endurance tests** run a realistic workload for days: does it drift? We checked that workload against real usage data before we relied on it.
+
+Defining for each a category when to run and how (daily, weekly, release tests) and what workload
 
 ### The settings we do not ship
 
@@ -57,6 +61,8 @@ One lesson hurt in a useful way. In October, a [chaos day on flow control](https
 "The pod is up" is not a reliability signal. The metric we rely on most today is **data availability**: how long until a process instance's data can be queried after it happened. For users, that is the difference between "my process ran" and "I can see that it ran". We introduced it at the turn of the year, and it now has a target of 5 seconds at the 99th percentile, which means that 99% of the measurements are faster. The [first chaos day on it](https://camunda.github.io/zeebe-chaos/2026/01/08/Experimenting-with-data-availability-metric) already found two new problems, one of them a fresh regression that limited the maximum throughput.
 
 Around it we defined 23 key metrics ([metrics.md](https://github.com/camunda/camunda/blob/main/load-tests/docs/metrics.md)) and report the most important ones to Slack after every daily test. Basic alerts, for example on processing lag, run next to them. Together they paid off: one of these alerts kept firing in the daily tests, and comparing 30 days of daily results showed a processing latency regression of 3x to 16x ([camunda#59358](https://github.com/camunda/camunda/issues/59358)). The investigation led to single records that take up to half a second to process.
+
+<!-- we could mention that we found several high severity issues through these tests as well -->
 
 Some of what the tests caught was serious. Two critical bugs stand out, and both are fixed:
 
@@ -73,6 +79,12 @@ As the foundation grew, we widened the coverage, because a test only tells you a
 
 The picture follows the data through Camunda 8 and shows what our tests and chaos days covered a year ago, what we added, and what is still missing:
 
+<!-- where it runs does fit with physical tenants and two regions or? or stable brnaches? not sure tbh - maybe we can find bitter visual representation for this  
+maybe we can show the flow also from left to right 
+
+supported environments and configurations for our tests maybe? - btw ecs is not owned by us - still they use our tooling afaik
+-->
+
 ![The data flow through Camunda 8, from the clients over the API and the engine to the secondary storage and Optimize, with what our tests covered in December 2025, what we added in 2026 and what is not in our automated tests yet](coverage.png)
 
 We do not test the frontends themselves yet, but we do test the path their data takes. Operate and Tasklist show what the exporter wrote and the REST API returns, and both are under load in our tests. For Optimize, we cover the import and the API that evaluates the reports.
@@ -84,6 +96,9 @@ We published 27 chaos day posts this year, five of them by engineers from other 
 - **Slow disks.** HDDs instead of SSDs [cost about 50% throughput](https://camunda.github.io/zeebe-chaos/2026/06/19/Using-slow-disk-with-Camunda/) on primary storage and about 70% on Elasticsearch. The docs now recommend SSDs with [4,000 sustained disk operations per second (IOPS) per broker](https://github.com/camunda/camunda-docs/pull/10220) for production workloads like our baseline.
 - **Rolling restarts.** Broker restarts [cut throughput sharply](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM); on SaaS, spacing them out with the Kubernetes setting `minReadySeconds` softened the impact. A follow-up found that REST workers that connect through a headless Kubernetes Service (one without its own load balancing) could stall for minutes after a gateway restart, because the Java client had [no connect timeout](https://github.com/camunda/camunda/issues/71329); the fix is backported to 8.8, 8.9 and 8.10.
 - **Worker outages.** When workers come back after downtime, a backlog of jobs has to compete for them. That exposed a gap in job push, also called job streaming, where the cluster sends jobs to the workers instead of waiting for them to ask: pushed jobs never enter the pool that workers poll from ([camunda#59631](https://github.com/camunda/camunda/issues/59631), still open).
+
+
+<!-- long polling vs job push is good to mention i thin kas we well - or n2 nodes or node preemptions? -->
 
 Some failures we did not inject but met anyway: preemptible machines are cheaper because the cloud provider can take them back at any time. That ignores the Kubernetes limits on how many instances may be down at once, and one such reclaim degraded an OpenSearch load test through an [upstream bug](https://github.com/opensearch-project/OpenSearch/issues/19150).
 
@@ -98,6 +113,9 @@ This is one of the first questions Camunda users ask, and this year we put our a
 - **One place to look**: the separate resource planning page is now [part of the sizing guide](https://github.com/camunda/camunda-docs/pull/9587).
 - **Tested values**: the [baseline tables](https://github.com/camunda/camunda-docs/pull/9867) show what our load tests run with, with [one tab per secondary storage](https://github.com/camunda/camunda-docs/pull/10099).
 - **Answers that were missing**: [disk IOPS](https://github.com/camunda/camunda-docs/pull/10220), [REST or gRPC](https://github.com/camunda/camunda-docs/pull/10767), the [cost of Optimize](https://github.com/camunda/camunda-docs/pull/9227), and [physical tenants](https://github.com/camunda/camunda-docs/pull/10172), written by Deepthi.
+
+<!-- drop the written by deepthi or just have a bracket with the author becaudse otherwise it looks like deepthi wrote all of it ? -->
+
 - **The why behind the numbers**: a new [data flow page](https://docs.camunda.io/docs/components/best-practices/architecture/data-flow/) explains what drives sizing.
 
 Optimize has a large effect on sizing. [Enabling Optimize](https://camunda.github.io/zeebe-chaos/2026/06/10/Impact-of-Optimize-on-Camunda/) cost 22% throughput under stress. Under a realistic workload, Elasticsearch held 3.6 times more data after two days. A series of experiments traced most of the disk use to object variable flattening, which stores every field of a nested variable as a variable of its own; in a [controlled test](https://camunda.github.io/zeebe-chaos/2026/07/09/Optimize-Object-Variable-Flattening), turning it off cut Optimize's share of the disk from 63% to 8%. It is [off by default on Self-Managed from 8.10](https://github.com/camunda/camunda/pull/60587).
@@ -128,6 +146,8 @@ Some of the core teams already build their own tests on top: engineers working o
 
 ## Where we are now
 
+<!-- isnt this duplciated now?! -->
+
 | Goal | What we achieved |
 |---|---|
 | Holistic coverage | The Orchestration Cluster with Optimize, three secondary storages and the no-storage mode, stable branches; next: SaaS, Connectors under load and the frontends |
@@ -145,10 +165,9 @@ Not everything worked out this year. The basics took longer than we had hoped, s
 - **More coverage**: load tests against our SaaS environment do not run every week yet ([camunda#42277](https://github.com/camunda/camunda/issues/42277)), and Connectors and the frontends are not under load yet.
 - **Clear SLOs**: data availability has a target, but the other metrics do not have one that we agreed on with the product teams ([camunda#43997](https://github.com/camunda/camunda/issues/43997)).
 
-Two more topics came out of this year's work:
+New topics came out of this year's work:
 
 - **A public load tester**: we plan to make our load tester public, so that you can run the same kind of load tests against your own setup ([camunda#51191](https://github.com/camunda/camunda/issues/51191), [camunda#51192](https://github.com/camunda/camunda/issues/51192)).
-- **Overload and full disks**: better behavior and better signals when a cluster is at its limit ([camunda#55510](https://github.com/camunda/camunda/issues/55510), [camunda#69060](https://github.com/camunda/camunda/issues/69060)).
 
 If you run Camunda and a number in our sizing docs looks off for your workload, tell us. That is exactly the feedback this practice runs on.
 
