@@ -128,9 +128,9 @@ We also learned to verify the instrument before blaming the product. Two REST an
 
 A practice that depends on a few people does not scale to 15 teams. So we spent a lot of time on the boring part: one workflow per purpose (daily regression, weekly endurance, release and pull request tests), tests that check the generated setup of every stable branch and that it still starts, [`loadtestctl`](https://github.com/camunda/camunda/pull/64900) so that checking a running test and reporting on it is a command and not a ritual, [k6](https://k6.io) as a second load generator, and automatic cleanup so tests stay cheap.
 
-Much of it now runs on a schedule. In December 2025 we started 10 load tests per week automatically, all against the main branch with Elasticsearch. Today it is 70 per week, 25 of them short checks that a release of every version still installs. They run across five versions, three secondary storages and the mode without one, REST and gRPC, Kubernetes and Amazon ECS, and one or two regions. The daily results are collected, compared and posted to Slack without anyone touching them. A pull request can get the same treatment: a label starts a load test, and a comment on the pull request compares the result with the latest daily test.
+Much of it now runs on a schedule. In December 2025 we started 10 load tests per week automatically, all against the main branch with Elasticsearch. Today it is 70 per week, 25 of them short checks that a release of every version still installs. They run across five versions, three secondary storages and the mode without one, REST and gRPC, Kubernetes and Amazon ECS, and one or two regions. The daily results are collected, compared and posted to Slack without anyone touching them. A pull request can get the same treatment: a label starts a load test, and a comment on the pull request compares the result with the latest daily test. All of this adds up to about 2,600 automated load tests since December 2025: 2,100 from our daily, weekly and release workflows, and 500 on pull requests.
 
-The number we care about most is a different one: how often people start a test themselves. Since December 2025 they started about 3,900 load tests by hand, and 62% of them came from 42 people outside our team. By hand means that a person started the test, in GitHub Actions or from their own machine. Scheduled tests and tests on pull requests are not included. We counted them in the audit logs of our test clusters, up to December 23.
+The number we care about most is a different one: how often people start a test themselves. On top of the automated tests, they started about 3,900 load tests by hand since December 2025, and 62% of them came from 42 people outside our team. By hand means that a person started the test, in GitHub Actions or from their own machine. We counted all of these tests in the audit logs of our test clusters, up to December 23.
 
 ![Load tests started by hand per month and the number of people starting them, December 2025 to December 2026](adoption.png)
 
@@ -199,9 +199,10 @@ We are full of energy and ideas, and we look forward to the next year of reliabi
 
 | | |
 |---|---|
-| **3,900** | load tests, roughly, started by hand since December 2025, 613 of them in March alone |
-| **46** | people who started them, 42 of them outside our team |
-| **1,400** | tests, roughly, deployed by our daily, weekly and release schedules from April to November, about half of them short install checks |
+| **6,500** | load tests, roughly, since December 2025 |
+| **2,600** | of them automated: 2,100 from our daily, weekly and release workflows, about 900 of those short install checks, and 500 on pull requests |
+| **3,900** | of them started by hand, 613 in March alone |
+| **46** | people who started tests by hand, 42 of them outside our team |
 | **70** | tests scheduled per week, 25 of them short install checks, up from 10 in December 2025 |
 | **8** | storage options to test with: seven databases and the mode without secondary storage |
 | **27** | people who contributed to our load test code |
