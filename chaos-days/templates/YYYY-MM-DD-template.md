@@ -12,7 +12,9 @@ authors: zell
 
 # Chaos Day Summary
 
-**TL;DR;** 
+<!-- Intro: what happened and why it matters to others, in two to four sentences. -->
+
+**TL;DR:** 
 
 <!--truncate-->
 
@@ -24,4 +26,4 @@ authors: zell
 
 ## Found Bugs
 
-
+## Conclusion

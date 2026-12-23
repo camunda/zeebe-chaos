@@ -25,15 +25,15 @@ chaos-days/
 (see `go-chaos/README.md` for the `make build`/`make test`/`release.sh` commands). The blog is
 built and published via `.github/workflows/buildChaosBlog.yml` and `publish-blog.yml`.
 
-To start a new chaos-day post, run `chaos-days/newPost.sh "<Title>"` from `chaos-days/`. It copies
+To start a new chaos-day post, run `./newPost.sh "<Title>"` from `chaos-days/`. It copies
 `templates/YYYY-MM-DD-template.md` into `blog/<current-date>-<title>/index.md`, substituting the
 date and title.
 
 A post's frontmatter carries `layout`, `title`, `date`, `categories`, `tags`, and `authors` (one
-name or a list). The body follows `# Chaos Day Summary`, a **TL;DR;** paragraph, `<!--truncate-->`
+name or a list). The body follows `# Chaos Day Summary`, a **TL;DR:** paragraph, `<!--truncate-->`
 (everything above is the blog list preview), then one `## Chaos Experiment` section per experiment
-with `### Expected` / `### Actual` subsections, and a `## Found Bugs` section for anything
-uncovered.
+with `### Expected` / `### Actual` subsections, a `## Found Bugs` section if the experiment uncovered
+product bugs, and a `## Conclusion`.
 
 ---
 
@@ -57,19 +57,28 @@ experiment.
 
 ### Writing a chaos-day post
 
-Keep the chronological, past-tense narrative. Within it:
+We write these posts to share what we learn inside and outside Camunda, and to show how we test
+reliability. Use the [`chaos-day-post`](.agents/skills/chaos-day-post/SKILL.md) skill to write,
+revise or review a post. It has the steps and the parts of a post. The rules in short:
 
-- **Takeaway first.** The TL;DR holds the findings with at most a few rounded numbers. Put the exact
-  values per cluster into one small table in the `### Actual` section and name the source once.
+- **One red line.** A post answers one question. Tell it in the past tense: what we wanted to
+  know, what we did, what we found, what the reader can do. Link to other causes and details instead
+  of retelling them.
+- **Write for a reader who was not there.** Explain a term where it is first used, and leave out the
+  dates, names and measurements that the point does not need.
+- **Takeaway first.** The TL;DR holds the findings with at most a few rounded numbers. Put the
+  values that the reader needs to compare into small tables in the `### Actual` section and name the
+  source once.
 - **Say every fact once.** Define the workload, the statistics (for example whole run mean vs steady
   state) and terms where they are first used, then refer back. Do not repeat the same explanation in
   the TL;DR, the sections and the conclusion.
 - **Keep calculations short.** Show a calculation once, with one value and one rounding per metric,
   and only when the reader needs it to follow the result. Prefer a diagram or a table over a block of
   numbers, and keep paragraphs to a few sentences.
-- **Name the configuration of every cluster.** List where it deviates from the shipped Camunda
-  defaults and link the configuration at a commit. Our load test setup is not the product default,
-  and results measured with it can be skewed.
+- **Match the configuration details to the question.** If the result depends on the configuration, list
+  for every cluster where it deviates from the shipped Camunda defaults, and link the configuration at
+  a commit. Our load test setup is not the product default, and results measured with it can be
+  skewed. If the result does not depend on it, one sentence is enough.
 
 ---
 
