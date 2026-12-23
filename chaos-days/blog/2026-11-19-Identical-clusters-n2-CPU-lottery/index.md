@@ -63,6 +63,7 @@ The nodes fell into two groups, with nothing in between:
 | CPU model and flags | identical | identical |
 | CPU platform reported by Google | Cascade Lake | Cascade Lake |
 | Steal time | 0 | 0 |
+| CPU frequency in `/proc/cpuinfo` | 2799.998 MHz | about 2800.2 MHz |
 
 The slow nodes are a real trap, because everything we normally check looks fine. The machine type and the CPU model are the same, and even the steal time is zero. The benchmark is what gives them away.
 
