@@ -137,7 +137,6 @@ If you run Camunda and a number in our sizing docs looks off for your workload, 
 
 This was a team effort, by a team of two to three engineers and many people around it.
 
-[![Christopher](https://github.com/ChrisKujawa.png?size=80)](https://github.com/ChrisKujawa)
 [![Jon](https://github.com/multani.png?size=80)](https://github.com/multani)
 [![Pranjal](https://github.com/pranjalg13.png?size=80)](https://github.com/pranjalg13)
 [![Tanya](https://github.com/tanya-marfel.png?size=80)](https://github.com/tanya-marfel)
