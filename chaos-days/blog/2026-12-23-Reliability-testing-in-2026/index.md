@@ -9,6 +9,7 @@ tags:
   - chaos
   - performance
 authors: zell
+image: ./tile.png
 ---
 
 # From some home-grown benchmarks to a reliability practice: what we built in 2026
@@ -79,7 +80,7 @@ The picture follows the data through Camunda 8 from left to right and shows what
 
 ![The data flow through Camunda 8, from the clients over the API and the engine to the secondary storage and Optimize, and the environments, versions and workloads we test with. It marks what our load tests covered in December 2025, what we added in 2026 and what they do not cover yet](coverage.png)
 
-Grey does not mean untested: SaaS and backups were part of this year's chaos days, and our automated chaos experiments on SaaS also scale clusters. We do not test the frontends themselves yet, but we do test the path their data takes. Operate and Tasklist show what the exporter wrote and the REST API returns, and our tests put load on the exporter and on that API. For Optimize, we cover the import and the API that evaluates the reports.
+Grey does not mean untested: SaaS and backups were part of this year's chaos days, and our automated chaos experiments on SaaS also scale clusters. The login with Auth0 comes from SaaS as well; a year ago, our Self-Managed load tests ran without any login. We do not test the frontends themselves yet, but we do test the path their data takes. Operate and Tasklist show what the exporter wrote and the REST API returns, and our tests put load on the exporter and on that API. For Optimize, we cover the import and the API that evaluates the reports.
 
 ## 4. Break things on purpose
 
