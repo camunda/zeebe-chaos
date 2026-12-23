@@ -94,7 +94,7 @@ That alone did not make every run clean. We also had to give the brokers more CP
 
 It would be easy to explain if the slow nodes were Cascade Lake and the fast ones Ice Lake. But before the fix, both the fast and the slow nodes were reported as Cascade Lake, with exactly the same CPU model. The nodes we got after the fix were clearly reported as Ice Lake, with a different CPU model.
 
-So either the same CPU platform comes in two speeds, or the reported platform does not tell the whole story. We cannot tell from the outside, and Google's answer did not settle it: they only confirmed that performance can differ between CPU platforms.
+So either the same CPU platform comes in two speeds, something on the shared host slows some nodes down, or the reported platform does not tell the whole story. We cannot tell from the outside, so we asked Google. They confirmed that performance can differ between CPU platforms, and that without a minimum platform the assignment depends on what is available. That does not explain why both groups were reported as Cascade Lake.
 
 We also saw a single broker that was slow for hours after the fix and then recovered on its own. We suspect a noisy neighbor, but we could not prove it.
 
