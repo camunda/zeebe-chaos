@@ -13,7 +13,7 @@ authors: zell
 
 # From some home-grown benchmarks to a reliability practice: what we built in 2026
 
-**TL;DR:** This year our load tests and chaos days uncovered 153 issues, among them two critical bugs that are now fixed. The results changed a default in Optimize, our analytics component, and put our public sizing guidance on a new level: restructured, and based on values we test. And the tests are no longer only ours: people outside our team started 62% of the load tests that were started by hand. A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) for reliability testing at Camunda. Here is what we achieved together, what we learned and what comes next.
+**TL;DR:** This year we explored how Camunda 8 behaves under load and under failure, and answered a lot of open questions. The answers are now in our public sizing guides, which we restructured and based on values we test. They also started discussions that led to bug fixes and better defaults, for example in Optimize, our analytics component. Along the way, our load tests and chaos days uncovered 153 issues, among them two critical bugs that are now fixed. And the tests are no longer only ours: people outside our team started 62% of the load tests that were started by hand. A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) for reliability testing at Camunda. Here is what we achieved together, what we learned and what comes next.
 
 <!--truncate-->
 
