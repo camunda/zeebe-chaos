@@ -69,7 +69,7 @@ The slow nodes are a real trap, because everything we normally check looks fine.
 
 :::note
 
-The only difference we could see without a benchmark was tiny: the CPU frequency reported in `/proc/cpuinfo`. Fast nodes reported exactly 2799.998 MHz, slow nodes slightly more than 2800 MHz. It matched the benchmark on all 12 Cascade Lake nodes we compared. We do not know why, but it was a quick way to spot slow Cascade Lake nodes.
+The CPU frequency was the only difference we could see without a benchmark. It matched the benchmark on all 12 Cascade Lake nodes we compared. We do not know why, but it was a quick way to spot slow Cascade Lake nodes.
 
 We first saw the slow nodes mostly in one zone (`europe-west1-d`). Later they showed up in the other zones as well.
 
