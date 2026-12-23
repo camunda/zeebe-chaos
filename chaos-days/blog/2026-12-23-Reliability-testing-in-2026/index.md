@@ -103,8 +103,17 @@ The most useful results changed defaults or guidance, not only bugs.
 This is one of the first questions Camunda users ask, and this year we put our answer on a new level. The old guidance rested on an older SaaS setup and an "illustrative" table. In spring, [Max](https://github.com/MaxTru) [restructured the sizing guide](https://github.com/camunda/camunda-docs/pull/8202), and we built on that all year:
 
 - **One place to look**: the separate resource planning page is now [part of the sizing guide](https://github.com/camunda/camunda-docs/pull/9587).
-- **Tested values**: the [baseline tables](https://github.com/camunda/camunda-docs/pull/9867) show what our load tests run with, with [one tab per secondary storage](https://github.com/camunda/camunda-docs/pull/10099).
-- **Answers that were missing**: [disk IOPS](https://github.com/camunda/camunda-docs/pull/10220), [REST or gRPC](https://github.com/camunda/camunda-docs/pull/10767), the [cost of Optimize](https://github.com/camunda/camunda-docs/pull/9227), and [physical tenants](https://github.com/camunda/camunda-docs/pull/10172).
+- **Tested values**: the [baseline tables](https://github.com/camunda/camunda-docs/pull/9867) show what our load tests run with.
+- **More than one database**: a year ago, the guide did not mention OpenSearch or PostgreSQL. Now there is [one baseline for Elasticsearch and OpenSearch, and one for PostgreSQL](https://github.com/camunda/camunda-docs/pull/10099). The [PostgreSQL benchmark results](https://github.com/camunda/camunda-docs/pull/8159) add what to expect: about 70% of the write throughput of Elasticsearch on the same hardware.
+- **Answers to questions we kept hearing**:
+  - What does [Optimize cost](https://github.com/camunda/camunda-docs/pull/9227)?
+  - Should I use [REST or gRPC](https://github.com/camunda/camunda-docs/pull/10767)? Angel turned this into [a page of its own](https://github.com/camunda/camunda-docs/pull/10813).
+  - Should workers get their jobs by [push or polling](https://github.com/camunda/camunda-docs/pull/9586), and how much capacity do they need?
+  - What do [idle workers](https://github.com/camunda/camunda-docs/pull/11047) cost?
+  - How many [disk IOPS](https://github.com/camunda/camunda-docs/pull/10220) do the brokers need?
+  - Which [log segment size and preallocation](https://github.com/camunda/camunda-docs/pull/10777) should I use?
+  - How much disk space do [index replicas](https://github.com/camunda/camunda-docs/pull/9155) take?
+  - What changes with [physical tenants](https://github.com/camunda/camunda-docs/pull/10172)?
 - **The why behind the numbers**: a new [data flow page](https://docs.camunda.io/docs/components/best-practices/architecture/data-flow/) explains what drives sizing.
 
 Optimize has a large effect on sizing. [Enabling Optimize](https://camunda.github.io/zeebe-chaos/2026/06/10/Impact-of-Optimize-on-Camunda/) cost 22% throughput under stress. Under a realistic workload, Elasticsearch held 3.6 times more data after two days. A series of experiments traced most of the disk use to object variable flattening, which stores every field of a nested variable as a variable of its own; in a [controlled test](https://camunda.github.io/zeebe-chaos/2026/07/09/Optimize-Object-Variable-Flattening), turning it off cut Optimize's share of the disk from 63% to 8%. It is [off by default on Self-Managed from 8.10](https://github.com/camunda/camunda/pull/60587).
