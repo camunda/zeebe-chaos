@@ -35,6 +35,8 @@ Every run starts with a short overload, while the brokers warm up. On a good day
 
 ![Daily runs: rejected requests over ten working days, and CPU throttling on a good and a bad day](daily-runs.svg)
 
+*Rejected requests are the median of hourly samples while the brokers were busy, so the short overload at the start hardly counts. Throttling is the share of throttled CPU periods across all brokers, over ten minutes.*
+
 Half of these ten runs got stuck. The others were not all perfect, but clearly better. The brokers of a stuck cluster were throttled much more, and they processed about a quarter fewer records with the same amount of CPU.
 
 The chart shows our test without secondary storage, which means without a database such as Elasticsearch behind the brokers. We saw the effect most clearly there, because the throughput depends mainly on the CPU of the brokers.
