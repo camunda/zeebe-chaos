@@ -25,7 +25,7 @@ We did not inject a fault this time. The chaos was already there, and we had to 
 
 ### Expected
 
-Identical clusters under the same load should deliver the same throughput, with a deviation of 5 to 10% at most. If one of them is much worse, we expect to find a reason in the cluster, such as a restart, a leader change, or a different configuration.
+Identical clusters under the same load should deliver the same throughput. We accept a deviation of 5 to 10%, because some variation is normal in the cloud. If one of them is much worse, we expect to find a reason in the cluster, such as a restart, a leader change, or a different configuration.
 
 ### Actual
 
