@@ -9,6 +9,7 @@ tags:
   - chaos
   - performance
 authors: zell
+description: "About 6,500 load tests, 153 issues found, and new sizing guides: what we built, broke and learned in one year of reliability testing at Camunda."
 image: ./tile.png
 ---
 
