@@ -85,8 +85,8 @@ Grey does not mean untested: SaaS and backups were part of this year's chaos day
 
 We published 27 chaos day posts this year, five of them by engineers from other teams, on backups, recovery time and our Amazon ECS deployment. An experiment is only worth it if something changes afterwards, so we turned the results into sizing docs, bug fixes and issues for the product teams. Our own experiments focused on failures that operators run into:
 
-- **Slow disks.** HDDs instead of SSDs [cost about 50% throughput](https://camunda.github.io/zeebe-chaos/2026/06/19/Using-slow-disk-with-Camunda/) on primary storage and about 70% on Elasticsearch. The docs now recommend SSDs with [4,000 sustained disk operations per second (IOPS) per broker](https://github.com/camunda/camunda-docs/pull/10220) for production workloads like our baseline.
-- **Rolling restarts.** Broker restarts [cut throughput sharply](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM); on SaaS, spacing them out with the Kubernetes setting `minReadySeconds` softened the impact. A follow-up found that REST workers that connect through a headless Kubernetes Service (one without its own load balancing) could stall for minutes after a gateway restart, because the Java client had [no connect timeout](https://github.com/camunda/camunda/issues/71329); the fix is backported to 8.8, 8.9 and 8.10.
+- **Slow disks.** HDDs instead of SSDs [cost about 50% throughput](https://camunda.github.io/zeebe-chaos/2026/06/19/Using-slow-disk-with-Camunda/) on primary storage and about 70% on Elasticsearch. The docs now recommend SSDs with [4,000 sustained disk operations per second (IOPS) per broker](https://docs.camunda.io/docs/components/best-practices/architecture/sizing-self-managed/#disk-iops) for production workloads like our baseline.
+- **Rolling restarts.** Broker restarts [cut throughput sharply](https://camunda.github.io/zeebe-chaos/2026/11/24/Rolling-restarts-on-SaaS-and-SM); on SaaS, spacing them out with the Kubernetes setting `minReadySeconds` softened the impact. A [follow-up](https://camunda.github.io/zeebe-chaos/2026/11/26/Missing-client-connect-timeout) found that REST workers that connect through a headless Kubernetes Service (one without its own load balancing) could stall for minutes after a gateway restart, because the Java client had [no connect timeout](https://github.com/camunda/camunda/issues/71329); the fix is backported to 8.8, 8.9 and 8.10.
 - **Worker outages.** When workers come back after downtime, a backlog of jobs has to compete for them. That exposed a gap in job push, also called job streaming, where the cluster sends jobs to the workers instead of waiting for them to ask: pushed jobs never enter the pool that workers poll from ([camunda#59631](https://github.com/camunda/camunda/issues/59631), still open).
 
 Some failures we did not inject but met anyway, because they came from the machines below our clusters:
@@ -100,16 +100,16 @@ The most useful results changed defaults and guidance, not only code.
 
 ### Sizing: how big does my cluster need to be?
 
-This is one of the first questions Camunda users ask, and this year we put our answer on a new level. The old guidance rested on an older SaaS setup and an "illustrative" table. In spring, [Max](https://github.com/MaxTru) restructured the [sizing guide](https://docs.camunda.io/docs/components/best-practices/architecture/sizing-your-environment/), and we built on that all year:
+This is one of the first questions Camunda users ask, and this year we put our answer on a new level. Parts of the old guidance rested on measurements from a very early version, and the Self-Managed table was only an example of a possible configuration. In spring, [Max](https://github.com/MaxTru) [restructured](https://github.com/camunda/camunda-docs/pull/8202) the [sizing guide](https://docs.camunda.io/docs/components/best-practices/architecture/sizing-your-environment/), and we built on that all year:
 
 - **Tested values**: the [baseline tables](https://docs.camunda.io/docs/components/best-practices/architecture/sizing-self-managed/) show what our load tests run with.
-- **More than one database**: a year ago, the guide did not mention OpenSearch or PostgreSQL. Now there is one baseline for Elasticsearch and OpenSearch, and one for PostgreSQL. The [benchmark results](https://docs.camunda.io/docs/self-managed/concepts/secondary-storage/rdbms-benchmark-results/) add what to expect: about 70% of the write throughput of Elasticsearch on the same hardware.
+- **More than one database**: a year ago, the guide did not mention OpenSearch or PostgreSQL. Now there is one baseline for Elasticsearch and OpenSearch, and one for PostgreSQL. The [PostgreSQL benchmark results](https://docs.camunda.io/docs/self-managed/concepts/secondary-storage/rdbms-benchmark-results/) add what to expect: about 70% of the write throughput of Elasticsearch on the same hardware.
 - **Answers to questions we kept hearing**: what Optimize costs, [which protocol to use](https://docs.camunda.io/docs/apis-tools/choose-between-rest-and-grpc/), and how to size workers, disks and [physical tenants](https://docs.camunda.io/docs/components/best-practices/architecture/sizing-physical-tenants/), which are isolated tenants that share one cluster.
 - **The why behind the numbers**: a new [data flow page](https://docs.camunda.io/docs/components/best-practices/architecture/data-flow/) explains what drives sizing.
 
 Optimize has a large effect on sizing. [Enabling it](https://camunda.github.io/zeebe-chaos/2026/06/10/Impact-of-Optimize-on-Camunda/) cost 22% throughput under stress, and under a realistic workload, Elasticsearch held 3.6 times more data after two days. A series of experiments traced most of the disk use to object variable flattening, which stores every field of a nested variable as a variable of its own. In a [controlled test](https://camunda.github.io/zeebe-chaos/2026/07/09/Optimize-Object-Variable-Flattening), turning it off cut Optimize's share of the disk from 63% to 8%. It is [off by default on Self-Managed from 8.10](https://github.com/camunda/camunda/pull/60587).
 
-Our tests also found an Optimize import that lost data for good when it fell too far behind, which is [fixed](https://github.com/camunda/camunda/issues/56443), and an index layout that runs out of Elasticsearch shards, the pieces an index is split into, at scale, which is [still open](https://github.com/camunda/camunda/issues/54271).
+Our tests also showed that Optimize loses data for good when its import falls further behind than the exported records are kept. Our own load tests kept them for only one day, so we raised that, and the sizing guide now says [how long to keep them](https://docs.camunda.io/docs/components/best-practices/architecture/sizing-your-environment/#zeebe-record-ilm-retention). Another finding is [still open](https://github.com/camunda/camunda/issues/54271): at scale, the index layout of Optimize runs out of Elasticsearch shards, the pieces an index is split into.
 
 ### Protocols: REST or gRPC, push or polling
 
@@ -133,7 +133,7 @@ The number we care about most is a different one: how often people start a test 
 
 ![Load tests started by hand per month and the number of people starting them, December 2025 to December 2026](adoption.png)
 
-Some of the core teams already build their own tests on top: engineers working on our Amazon ECS deployment added a weekly load test for it, and a partner team added tests for physical tenants, isolated tenants that share one cluster, to see how much a noisy one affects its neighbours. Our tooling is already used in the field as well. Now we want to bring it to a wider audience.
+Some of the core teams already build their own tests on top: engineers working on our Amazon ECS deployment added a weekly load test for it, and another engineering team added tests for physical tenants to see how much a noisy one affects its neighbours. Our tooling is already used in the field as well. Now we want to bring it to a wider audience.
 
 ## Where we are now, and what is next
 
@@ -141,7 +141,7 @@ We made progress on all six goals from last December, and none of them is finish
 
 - **Harder chaos experiments**: after slow disks, restarts and worker outages come network partitions, data corruption and cascading failures.
 - **More coverage**: load tests against our SaaS environment do not run every week yet ([camunda#42277](https://github.com/camunda/camunda/issues/42277)), and Connectors and the frontends are not under load yet.
-- **Clear SLOs**: data availability has a target, but the other metrics do not have one that we agreed on with the product teams ([camunda#43997](https://github.com/camunda/camunda/issues/43997)).
+- **Clear service level objectives (SLOs)**: data availability has a target, but the other metrics do not have one that we agreed on with the product teams ([camunda#43997](https://github.com/camunda/camunda/issues/43997)).
 
 One new topic came out of this year's work: we plan to **make our load tester public**, so that you can run the same kind of load tests against your own setup ([camunda#51191](https://github.com/camunda/camunda/issues/51191), [camunda#51192](https://github.com/camunda/camunda/issues/51192)).
 
