@@ -15,7 +15,7 @@ authors:
 
 We run the same load test every day. On some days it ran clean, on others the cluster rejected almost half of the requests, with the same configuration and no relevant code change. We had seen this pattern several times before, and in November 2026 we finally investigated it as an [incident](https://github.com/camunda/camunda/issues/68316). There was more than one cause. This post is about the most surprising one, because it can affect other workloads too.
 
-**TL;DR;** Our clusters were identical, but the machines below them were not. GKE `n2` nodes came in a fast and a slow variant that looked the same from the outside, and the slow one reached less than 40% of the speed in a CPU benchmark. Pinning our node pools to a newer CPU platform (`min_cpu_platform` set to Ice Lake) removed the slow variant.
+**TL;DR:** Our clusters were identical, but the machines below them were not. GKE `n2` nodes came in a fast and a slow variant that looked the same from the outside, and the slow one reached less than 40% of the speed in a CPU benchmark. Pinning our node pools to a newer CPU platform (`min_cpu_platform` set to Ice Lake) removed the slow variant.
 
 <!--truncate-->
 
