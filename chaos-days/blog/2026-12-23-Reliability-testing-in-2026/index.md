@@ -13,7 +13,7 @@ authors: zell
 
 # From some home-grown benchmarks to a reliability practice: what we built in 2026
 
-**TL;DR:** This year our load tests and chaos days uncovered 153 issues, among them two critical bugs that are now fixed. The results changed a default in Optimize, our analytics component, and put our public sizing guidance on a new level: restructured, and based on values we test. And the tests are no longer only ours: since April, engineers outside our team started 72% of the manual runs. A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) for reliability testing at Camunda. Here is what we achieved together, what we learned and what comes next.
+**TL;DR:** This year our load tests and chaos days uncovered 153 issues, among them two critical bugs that are now fixed. The results changed a default in Optimize, our analytics component, and put our public sizing guidance on a new level: restructured, and based on values we test. And the tests are no longer only ours: people outside our team started 62% of the load tests that were started by hand. A year ago we [published six goals](https://camunda.github.io/zeebe-chaos/2025/12/11/Building-Confidence-at-Scale:-How-Camunda-Ensures-Platform-Reliability-Through-Continuous-Testing) for reliability testing at Camunda. Here is what we achieved together, what we learned and what comes next.
 
 <!--truncate-->
 
@@ -127,9 +127,9 @@ A practice that depends on a few people does not scale to 15 teams. So we spent 
 
 Much of it now runs on a schedule. In December 2025 we started 10 load tests per week automatically, all against the main branch with Elasticsearch. Today it is 70 per week, 25 of them short checks that a release of every version still installs. They run across five versions, three secondary storages and the mode without one, REST and gRPC, Kubernetes and Amazon ECS, and one or two regions. The daily results are collected, compared and posted to Slack without anyone touching them. A pull request can get the same treatment: a label starts a load test, and a comment on the pull request compares the result with the latest daily test.
 
-The number we care about most is a different one: how often people start a test themselves. From April to November they started about 2,000 successful load test runs by hand, and 72% of them came from 33 engineers outside our team. By hand means that a person started the test in GitHub Actions. Scheduled tests and tests on pull requests are not included, and our run history starts in April. The logs of our test clusters go back further: from December 2025 to March 2026, people created more than 1,000 test environments by hand.
+The number we care about most is a different one: how often people start a test themselves. Since December 2025 they started about 3,900 load tests by hand, and 62% of them came from 42 people outside our team. By hand means that a person started the test, in GitHub Actions or from their own machine. Scheduled tests and tests on pull requests are not included. We counted them in the audit logs of our test clusters, up to December 23.
 
-![Successful load test runs per month and the number of people starting them](adoption.png)
+![Load tests started by hand per month and the number of people starting them, December 2025 to December 2026](adoption.png)
 
 Some of the core teams already build their own tests on top: engineers working on our Amazon ECS deployment added a weekly load test for it, and a partner team added tests for physical tenants, isolated tenants that share one cluster, to see how much a noisy one affects its neighbours. Our tooling is already used in the field as well. Now we want to bring it to a wider audience.
 
@@ -181,11 +181,11 @@ This was a team effort, by a team of two to three engineers and many people arou
 
 [Deepthi](https://github.com/deepthidevaki) added the weekly [ECS load test](https://github.com/camunda/camunda/pull/51755) and the first [physical tenant option](https://github.com/camunda/camunda/pull/57302), and wrote the sizing guidance for physical tenants. [Houssain](https://github.com/houssain-barouni) extended the option to [any number of tenants and every storage type](https://github.com/camunda/camunda/pull/61166), and [Panos](https://github.com/panagiotisgts) contributed the [dual-region support](https://github.com/camunda/camunda/pull/66377). [Lena](https://github.com/lenaschoenburg) used our load tests regularly, found bugs with them, and wrote a chaos day post on [recovery time with different backup schedules](https://camunda.github.io/zeebe-chaos/2026/03/19/RTO-with-varying-backup-schedules).
 
-[John](https://github.com/lilspikey) ran more load tests than anyone else outside our team, almost 300 since April, to check changes to data availability, archiving and the relational database exporter while building them. [Yohan](https://github.com/yohanfernando) added the [option to run our load tests with OpenSearch](https://github.com/camunda/camunda/pull/43699) and keeps using them for the work on archiving. That is what we hoped for: engineers who use load tests to build a product with confidence and quality.
+[John](https://github.com/lilspikey) ran more load tests than anyone else outside our team, more than 500 since December 2025, to check changes to data availability, archiving and the relational database exporter while building them. [Yohan](https://github.com/yohanfernando) added the [option to run our load tests with OpenSearch](https://github.com/camunda/camunda/pull/43699) and keeps using them for the work on archiving. That is what we hoped for: engineers who use load tests to build a product with confidence and quality.
 
-Together with John, our heaviest users outside the team were [Matthew](https://github.com/mkavanagh), [Alexandre](https://github.com/ajanoni-camunda), Houssain and Carlo:
+Together with John, our heaviest users outside the team were Houssain, [Matthew](https://github.com/mkavanagh), [Alexandre](https://github.com/ajanoni-camunda) and Carlo:
 
-![Top 5 load test users outside our team, April to November 2026: John 298, Matthew 201, Alexandre 179, Houssain 100, Carlo 81](top-users.png)
+![Top 5 load test users outside our team, December 2025 to December 2026: John 515, Houssain 216, Matthew 193, Alexandre 188, Carlo 169](top-users.png)
 
 Many others across Camunda supported us along the way. If your name is missing here, it is our mistake and not a lack of gratitude. Thank you, everyone!
 
@@ -195,9 +195,9 @@ We are full of energy and ideas, and we look forward to the next year of reliabi
 
 | | |
 |---|---|
-| **2,046** | successful load test runs started by hand from April to November, 490 of them in November alone |
-| **36** | people who started them, 33 of them outside our team |
-| **1,400** | tests, roughly, deployed by our daily, weekly and release schedules in the same months, about half of them short install checks |
+| **3,900** | load tests, roughly, started by hand since December 2025, 613 of them in March alone |
+| **46** | people who started them, 42 of them outside our team |
+| **1,400** | tests, roughly, deployed by our daily, weekly and release schedules from April to November, about half of them short install checks |
 | **70** | tests scheduled per week, 25 of them short install checks, up from 10 in December 2025 |
 | **8** | storage options to test with: seven databases and the mode without secondary storage |
 | **27** | people who contributed to our load test code |
