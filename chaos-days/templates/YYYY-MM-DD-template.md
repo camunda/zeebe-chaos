@@ -12,7 +12,7 @@ authors: zell
 
 # Chaos Day Summary
 
-**TL;DR;** 
+**TL;DR:** 
 
 <!--truncate-->
 
@@ -24,4 +24,4 @@ authors: zell
 
 ## Found Bugs
 
-
+## Conclusion
