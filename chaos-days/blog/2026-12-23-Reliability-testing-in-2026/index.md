@@ -69,11 +69,13 @@ In total, 153 GitHub issues opened since December 2025 are labeled as found by o
 
 ## 3. Test the product users run
 
-As the foundation grew, we widened the coverage, because a test only tells you about the setup it runs. Elasticsearch was covered from the start. During the year we added OpenSearch, PostgreSQL and a mode without secondary storage (the database behind search, Operate and Tasklist), then the full default setup with Optimize, Keycloak as the login provider, and Connectors (deployed, but not under load yet), and weekly tests for the stable branches. Each storage brought its own class of bugs, from exporter failures on database restarts to a mode that no longer deployed with the Helm chart. Finding them in our tests is what the coverage is for.
+As the foundation grew, we widened the coverage, because a test only tells you about the setup it runs. Elasticsearch was covered from the start. During the year we added OpenSearch, PostgreSQL and a mode without secondary storage (the database behind search, Operate and Tasklist), then the full default setup with Optimize, login through OpenID Connect (OIDC) with Keycloak, and Connectors (deployed, but not under load yet), and weekly tests for the stable branches. Each storage brought its own class of bugs, from exporter failures on database restarts to a mode that no longer deployed with the Helm chart. Finding them in our tests is what the coverage is for.
 
-The picture shows what our tests and chaos days covered a year ago, what we added, and what is still missing:
+The picture follows the data through Camunda 8 and shows what our tests and chaos days covered a year ago, what we added, and what is still missing:
 
-![What our load tests and chaos days covered in December 2025, what we added in 2026 and what is not covered yet](coverage.png)
+![The data flow through Camunda 8, from the clients over the API and the engine to the secondary storage and Optimize, with what our tests covered in December 2025, what we added in 2026 and what is not in our automated tests yet](coverage.png)
+
+We do not test the frontends themselves yet, but we do test the path their data takes. Operate and Tasklist show what the exporter wrote and the REST API returns, and both are under load in our tests. For Optimize, we cover the import and the API that evaluates the reports.
 
 ## 4. Break things on purpose
 
@@ -128,7 +130,7 @@ Some of the core teams already build their own tests on top: engineers working o
 
 | Goal | What we achieved |
 |---|---|
-| Holistic coverage | The Orchestration Cluster with Optimize, three secondary storages and the no-storage mode, stable branches; next: SaaS, Connectors under load and the web applications |
+| Holistic coverage | The Orchestration Cluster with Optimize, three secondary storages and the no-storage mode, stable branches; next: SaaS, Connectors under load and the frontends |
 | Reliability practices | Test types defined, realistic workload, tests that run with the settings we ship |
 | Enhanced observability | Data availability, 23 key metrics, daily reports and basic alerts; next: service level objectives (SLOs) agreed with the product teams |
 | Chaos engineering | 27 posts, among them disks, restarts, worker outages, backups and large state; next: harder failure modes |
@@ -140,7 +142,7 @@ Some of the core teams already build their own tests on top: engineers working o
 Not everything worked out this year. The basics took longer than we had hoped, so three topics from our list are still ahead of us:
 
 - **Harder chaos experiments**: network partitions, data corruption and cascading failures.
-- **More coverage**: load tests against our SaaS environment do not run every week yet ([camunda#42277](https://github.com/camunda/camunda/issues/42277)), and Connectors and the web applications are not under load yet.
+- **More coverage**: load tests against our SaaS environment do not run every week yet ([camunda#42277](https://github.com/camunda/camunda/issues/42277)), and Connectors and the frontends are not under load yet.
 - **Clear SLOs**: data availability has a target, but the other metrics do not have one that we agreed on with the product teams ([camunda#43997](https://github.com/camunda/camunda/issues/43997)).
 
 Two more topics came out of this year's work:
@@ -159,6 +161,7 @@ This was a team effort, by a team of two to three engineers and many people arou
 [![Tanya](https://github.com/tanya-marfel.png?size=80)](https://github.com/tanya-marfel)
 [![Patrick](https://github.com/kellervater.png?size=80)](https://github.com/kellervater)
 [![Max](https://github.com/MaxTru.png?size=80)](https://github.com/MaxTru)
+[![Angel](https://github.com/afgambin.png?size=80)](https://github.com/afgambin)
 [![Carlo](https://github.com/entangled90.png?size=80)](https://github.com/entangled90)
 [![Sebastian](https://github.com/megglos.png?size=80)](https://github.com/megglos)
 [![Falko](https://github.com/falko.png?size=80)](https://github.com/falko)
@@ -177,7 +180,7 @@ This was a team effort, by a team of two to three engineers and many people arou
 
 [Patrick](https://github.com/kellervater) from our Infra team set up the new GKE clusters that our load tests run on and drove the move to them. Every test in this post that ran there builds on that work.
 
-[Max](https://github.com/MaxTru) started the new sizing guide and wrote its first version together with us. Much of what we measured this year found its place there.
+[Max](https://github.com/MaxTru) started the new sizing guide and wrote its first version together with us. Much of what we measured this year found its place there. [Angel](https://github.com/afgambin) worked on the restructuring too, and has reviewed and supported our changes to the sizing pages ever since.
 
 [Carlo](https://github.com/entangled90), a distributed systems engineer, worked with us on performance questions, investigated incidents and made several improvements. [Sebastian Bathke](https://github.com/megglos), a field engineer, pushed for the REST fixes, brought throughput and query latency targets from real projects, made it possible to [run your own process models and workload](https://github.com/camunda/camunda/pull/72989) with our load tester, and already uses it in the field.
 
