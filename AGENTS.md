@@ -57,8 +57,9 @@ experiment.
 
 ### Writing a chaos-day post
 
-Use the [`chaos-day-post`](.agents/skills/chaos-day-post/SKILL.md) skill to write, revise or review a
-post. It has the steps and the parts of a post. The rules in short:
+We write these posts to share what we learn inside and outside Camunda, and to show how we test
+reliability. Use the [`chaos-day-post`](.agents/skills/chaos-day-post/SKILL.md) skill to write,
+revise or review a post. It has the steps and the parts of a post. The rules in short:
 
 - **One red line.** A post answers one question. Tell it in the past tense: what we wanted to
   know, what we did, what we found, what the reader can do. Link to other causes and details instead
