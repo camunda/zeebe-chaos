@@ -154,7 +154,7 @@ If you run Camunda and a number in our sizing docs looks off for your workload, 
 
 ## Thank you
 
-This was a team effort, by a team of two to three engineers and many people around it.
+This was a team effort, by a team of two to three engineers and many people around it. It is always hard to thank everyone without forgetting someone, but we still want to try.
 
 [![Jon](https://github.com/multani.png?size=80)](https://github.com/multani)
 [![Pranjal](https://github.com/pranjalg13.png?size=80)](https://github.com/pranjalg13)
@@ -194,7 +194,7 @@ Together with John, our heaviest users outside the team were [Matthew](https://g
 
 ![Top 5 load test users outside our team, April to November 2026: John 298, Matthew 201, Alexandre 179, Houssain 100, Carlo 81](top-users.png)
 
-Many others across Camunda supported us along the way. Thank you, everyone!
+Many others across Camunda supported us along the way. If your name is missing here, it is our mistake and not a lack of gratitude. Thank you, everyone!
 
 We are full of energy and ideas, and we look forward to the next year of reliability testing.
 
