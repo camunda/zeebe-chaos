@@ -19,7 +19,7 @@ authors: zell
 
 ## What we set out to do
 
-Our load tests started in 2019 as benchmarks for the Zeebe engine. By the end of 2025 they had grown into daily, weekly and release tests plus semi-regular chaos days, but they still centered on the engine, with one storage and one setup. In December 2025 we formed a central reliability testing team and wrote down what it would do:
+Our load tests started in 2019 as benchmarks for the Zeebe engine. A load test deploys a full Camunda cluster, puts a steady workload on it and measures how it behaves. By the end of 2025 our tests had grown into daily, weekly and release tests plus semi-regular chaos days, where we break something on purpose or explore a limit and write about what we learn. But they still centered on the engine, with one storage and one setup. In December 2025 we formed a central reliability testing team and wrote down what it would do:
 
 1. **Holistic coverage**: test all components of Camunda 8, not only the engine.
 2. **Reliability practices**: guidelines that every engineering team can adopt.
@@ -58,7 +58,7 @@ In total, 153 GitHub issues opened since December 2025 are labeled as found by o
 
 ## 3. Test the product users run
 
-As the foundation grew, we widened the coverage, because a test only tells you about the setup it runs. Elasticsearch was covered from the start. During the year we added OpenSearch, PostgreSQL and a mode without secondary storage, then the full default setup with Optimize, OIDC and Connectors, and weekly tests for the stable branches. Each storage brought its own class of bugs, from exporter failures on database restarts to a mode that no longer deployed with the Helm chart. Finding them in our tests is what the coverage is for.
+As the foundation grew, we widened the coverage, because a test only tells you about the setup it runs. Elasticsearch was covered from the start. During the year we added OpenSearch, PostgreSQL and a mode without secondary storage (the database behind search, Operate and Tasklist), then the full default setup with Optimize, OIDC and Connectors, and weekly tests for the stable branches. Each storage brought its own class of bugs, from exporter failures on database restarts to a mode that no longer deployed with the Helm chart. Finding them in our tests is what the coverage is for.
 
 ## 4. Break things on purpose
 
@@ -84,7 +84,7 @@ The same tests found two Optimize bugs: an import that lost data for good when i
 
 That slowdown was large enough to hide other regressions. So we moved the weekly and release tests back to gRPC for a while and kept REST in the daily tests, where the gap stayed visible. After performance work on the REST path, REST became [the default again](https://github.com/camunda/camunda/pull/61457) in September, for every version except 8.7. The remaining difference is now in the [sizing docs](https://github.com/camunda/camunda-docs/pull/10767): REST uses about 10 to 15% more broker CPU.
 
-We also learned to verify the instrument before blaming the product: two later REST anomalies came from our own load tester, once from [requests piling up in its queue](https://camunda.github.io/zeebe-chaos/2026/10/01/Investigating-load-tester-limits) and once from [reads and writes sharing one client](https://camunda.github.io/zeebe-chaos/2026/10/08/REST-Performance-validating-with-k6).
+We also learned to verify the instrument before blaming the product. Identical clusters gave different results because the [machines below them were not identical](https://camunda.github.io/zeebe-chaos/2026/11/19/Identical-clusters-n2-CPU-lottery). And two later REST anomalies came from our own load tester, once from [requests piling up in its queue](https://camunda.github.io/zeebe-chaos/2026/10/01/Investigating-load-tester-limits) and once from [reads and writes sharing one client](https://camunda.github.io/zeebe-chaos/2026/10/08/REST-Performance-validating-with-k6).
 
 **Job workers.** [Idle workers add load](https://camunda.github.io/zeebe-chaos/2026/11/19/Idle-workers-and-job-polling-load) even when they do nothing, and job streaming removes almost all of it. The [docs](https://github.com/camunda/camunda-docs/pull/11047) now explain why.
 
@@ -92,13 +92,15 @@ Several of these results went into our public sizing guidance. It used to rest o
 
 ## 6. Make it run without us
 
-A practice that depends on a few people does not scale to 15 teams. So we spent a lot of time on the boring part: one workflow per purpose (daily stress, weekly endurance, release, PR benchmarks), golden-file and smoke tests for the stable branch setups, [`loadtestctl`](https://github.com/camunda/camunda/pull/64900) so that starting a test is a command and not a ritual, quick load tests on pull requests, k6 as a second load generator, and automatic cleanup so tests stay cheap.
+A practice that depends on a few people does not scale to 15 teams. So we spent a lot of time on the boring part: one workflow per purpose (daily stress, weekly endurance, release, PR benchmarks), golden-file and smoke tests for the stable branch setups, [`loadtestctl`](https://github.com/camunda/camunda/pull/64900) so that checking a running test and reporting on it is a command and not a ritual, quick load tests on pull requests, k6 as a second load generator, and automatic cleanup so tests stay cheap.
 
-The result is the number we care about most. From April to November, people started about 2,000 successful load test runs by hand, and 72% of them came from 33 engineers outside our team.
+Much of it now runs on a schedule. In December 2025 we started 10 load tests per week automatically, all of the main branch with Elasticsearch. Today it is 54 per week, across five versions, three secondary storages and the mode without one, REST and gRPC, Kubernetes and Amazon ECS, and one or two regions.
+
+The number we care about most is a different one: how often people start a test themselves. From April to November they started about 2,000 successful load test runs by hand, and 72% of them came from 33 engineers outside our team. By hand means that a person started the test in GitHub Actions. Scheduled tests and tests on pull requests are not included, and our run history starts in April.
 
 ![Successful load test runs per month and the number of people starting them](adoption.png)
 
-Some of the core teams already build their own tests on top: engineers working on our Amazon ECS deployment added a weekly load test for it, and a partner team added noisy-neighbour tests for physical tenants. The first field engineers use our tooling in customer conversations as well. Now we want to bring it to a wider audience.
+Some of the core teams already build their own tests on top: engineers working on our Amazon ECS deployment added a weekly load test for it, and a partner team added tests for physical tenants, isolated tenants that share one cluster, to see how much a noisy one affects its neighbours. The first field engineers use our tooling in customer conversations as well. Now we want to bring it to a wider audience.
 
 ## Where we are now
 
@@ -150,6 +152,9 @@ We are full of energy and ideas, and we look forward to the next year of reliabi
 |---|---|
 | **2,046** | successful load test runs started by hand from April to November, 490 of them in November alone |
 | **36** | people who started them, 33 of them outside our team |
+| **1,400** | load tests, roughly, deployed by our daily, weekly and release schedules in the same months |
+| **54** | load tests scheduled per week, up from 10 in December 2025 |
+| **8** | storage options to test with: seven databases and the mode without secondary storage |
 | **27** | people who contributed to our load test code |
 | **360** | changes merged to it, roughly, without dependency updates |
 | **153** | issues found by load tests and chaos days, 100 of them already closed |
