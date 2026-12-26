@@ -69,13 +69,16 @@ In each section:
 
 ## 3. Check the terms and claims
 
-- List every word with a special meaning in this post, such as "stuck" or "bad day", and check its first use, including the intro, the TL;DR and the headings. If the explanation does not fit there, use plain words and introduce the term later.
-- Go through every "all", "only", "always", "confirmed" and "the cause", and find the measurement behind it. Narrow the sentence to what was measured.
-- Two values that change together do not show which one is the cause. Mark an explanation that was not tested as a guess.
-- Compare the numbers between the text, the tables and the charts. Fix a difference that changes the message, and leave normal rounding alone.
-- Every expectation gets an answer in Actual. If we had no expectation and only wanted to explore, say so.
-- Replace a vague reference, such as "see related posts", with the real link. The post must make sense without links that only work inside Camunda, such as Slack.
-- What others told us, such as a cloud provider, is summarized without leaving out a part that changes the meaning, and without adding conclusions.
+Copy this checklist into your reply. Tick an item only when the post passes it. For an item that fails, leave it unticked, quote the sentence and say what is wrong.
+
+- [ ] List every word with a special meaning in this post, such as "stuck" or "bad day", and check its first use, including the intro, the TL;DR and the headings. Each one is explained there. If the explanation does not fit, use plain words and introduce the term later.
+- [ ] Go through every "all", "only", "always", "confirmed" and "the cause", and find the measurement behind it. Narrow the sentence to what was measured.
+- [ ] Look for two values that change together and are presented as cause and effect. Mark an explanation that was not tested as a guess.
+- [ ] Compare the numbers between the text, the tables and the charts. Fix a difference that changes the message, and leave normal rounding alone.
+- [ ] Look for a fact or a calculation that appears more than once. Each appears once, as `AGENTS.md` describes.
+- [ ] Find the answer in Actual to every expectation. If we had no expectation and only wanted to explore, the post says so.
+- [ ] Replace a vague reference, such as "see related posts", with the real link. The post makes sense without links that only work inside Camunda, such as Slack.
+- [ ] Check what others told us, such as a cloud provider. It is summarized without leaving out a part that changes the meaning, and without adding conclusions.
 
 ## 4. Review
 
