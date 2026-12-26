@@ -1,6 +1,6 @@
 ---
 name: chaos-day-post
-description: Use when writing, revising or reviewing a chaos day blog post under chaos-days/blog, or when a draft is hard to follow, reads like an incident log, or collects review comments about confusing numbers, dates or terms.
+description: Guides writing, revising and reviewing a chaos day blog post under chaos-days/blog around one story, with checks for terms and claims and a review by a fresh agent. Use when writing, revising or reviewing such a post, or when a draft is hard to follow, reads like an incident log, or collects review comments about confusing numbers, dates or terms.
 ---
 
 # Chaos Day Post
