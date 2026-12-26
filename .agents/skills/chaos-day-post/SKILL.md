@@ -14,7 +14,9 @@ A good post tells one story: one question, one answer, and the steps between the
 
 So write for a reader outside the team who knows Camunda a little, but not the incident, the team or the test setup.
 
-To review the post of somebody else, check it against sections 2 and 3 and report the findings. Do not edit it.
+## Reviewing the post of somebody else
+
+Check it against sections 2 and 3 and report the findings. Do not edit it.
 
 ## 1. Agree on the red line first
 
