@@ -18,7 +18,7 @@ So write for a reader outside the team who knows Camunda a little, but not the i
 
 Check it against sections 2 and 3 and report the findings. Do not edit it.
 
-## 1. Agree on the red line first
+## 1. Agree on the story first
 
 Write it down in a few sentences before drafting, and confirm it with the author. Answer the questions for the kind of post:
 
@@ -31,9 +31,9 @@ Write it down in a few sentences before drafting, and confirm it with the author
 
 If an investigation found several causes, the post covers one. Name the others in one sentence with a link. If the notes answer several independent questions, write several posts that link to each other.
 
-Then go through the experiment notes, dashboards and issues, and list the results and images that the red line needs. The rest stays in the notes. A side finding that is worth sharing gets one sentence or its own post, and product bugs go under Found Bugs.
+Then go through the experiment notes, dashboards and issues, and list the results and images that the story needs. The rest stays in the notes. A side finding that is worth sharing gets one sentence or its own post, and product bugs go under Found Bugs.
 
-For an existing draft that is hard to follow, write the red line and rebuild the post around it. Polishing single sentences does not fix a missing story.
+For an existing draft that is hard to follow, write the story down and rebuild the post around it. Polishing single sentences does not fix a missing story.
 
 ## 2. Write the post
 
@@ -45,7 +45,7 @@ Run `./newPost.sh "<Title>"` in `chaos-days/` to create the file, then set `auth
 | `**TL;DR:**`, then `<!--truncate-->` | One paragraph of two to three sentences: the finding, the reason if we know it, and the fix or recommendation. |
 | `### Setup`, under `## Chaos Experiment` | Only what the reader needs to follow and judge the results, including limits such as a single run per setup. |
 | `### Expected` | What we expected before the experiment. It may differ from the result. |
-| `### Actual` | One `####` heading per step of the red line, named after what the step shows, such as "It was not the cluster". |
+| `### Actual` | One `####` heading per step of the story, named after what the step shows, such as "It was not the cluster". |
 | `#### What we could not explain` | Only if something stayed open. |
 | `## Found Bugs` | Only if the experiment uncovered product bugs, with links. |
 | `## Conclusion` | The point in one or two sentences, then what the reader can do and what we do next, with links to issues. |
@@ -87,6 +87,6 @@ Copy this checklist into your reply. Tick an item only when the post passes it. 
   2. `Here are the notes and dashboards behind the post: <paths>. List claims that go further than the data, and numbers that differ between text, tables and charts enough to change the message. Quote each one.`
 - Check each finding against the data before changing the post.
 - For a comment that asks for more detail, add it only if the reader cannot follow the post or judge the result without it, and keep it short. Otherwise answer in the thread.
-- Read the post once from start to end after the last change, because single fixes break the red line.
+- Read the post once from start to end after the last change, because single fixes break the story.
 - Create an issue for each open question that somebody should follow up on.
 - Run `make install` once and then `make build` in `chaos-days/` to check that the blog builds.
