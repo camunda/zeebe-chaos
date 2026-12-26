@@ -53,6 +53,12 @@ Run `./newPost.sh "<Title>"` in `chaos-days/` to create the file, then set `auth
 
 With several experiments for the same question, repeat `## Chaos Experiment: <name>` with its own Expected and Actual. Describe a shared setup once, in a `## Setup` before the first one. Delete template sections that stay empty.
 
+Published posts show the target. For each, read the TL;DR and the headings under Actual first. A published post can differ from this skill in details, for example the TL;DR heading. Where it does, follow this skill.
+
+- **One investigation:** [`2026-11-19-Identical-clusters-n2-CPU-lottery`](../../../chaos-days/blog/2026-11-19-Identical-clusters-n2-CPU-lottery/index.md). The steps under Actual are named after what each step shows, such as "It was not the cluster" and "It was the node", and a section lists what stayed unexplained.
+- **Many runs of one question:** [`2026-11-26-Missing-client-connect-timeout`](../../../chaos-days/blog/2026-11-26-Missing-client-connect-timeout/index.md). A table at the start of Actual lists what each run changed, and the results at a glance come last. Take the layout, not the length.
+- **Several experiments for one question:** [`2026-11-24-Rolling-restarts-on-SaaS-and-SM`](../../../chaos-days/blog/2026-11-24-Rolling-restarts-on-SaaS-and-SM/index.md). A shared `## Setup` comes first, then one `## Chaos Experiment: <name>` per experiment, each with its own Expected and Actual.
+
 In each section:
 
 - **Problem first.** For an investigation, show one simple chart or screenshot of good against bad near the start of Actual.
