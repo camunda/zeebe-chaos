@@ -89,11 +89,17 @@ Copy this checklist into your reply. Tick an item only when the post passes it. 
 
 ## 4. Review
 
-- Before you open the PR, let a fresh agent review the post. It takes the place of a reader who was not there. If a different model is available, use one from the mid or top tier that is not the one that wrote the post (for example Sonnet or Opus, not Haiku), and set it explicitly: a subagent started without a model setting usually uses the writer's model. In Claude Code, start the review as a subagent and set its `model`. In other tools, open a new session with that model. Send these two messages in the same conversation, one after the other. Give it the data only in the second message, and do not give it your conclusion:
+Before you open the PR:
+
+- Let a fresh agent review the post. It takes the place of a reader who was not there. If a different model is available, use one from the mid or top tier that is not the one that wrote the post (for example Sonnet or Opus, not Haiku), and set it explicitly: a subagent started without a model setting usually uses the writer's model. In Claude Code, start the review as a subagent and set its `model`. In other tools, open a new session with that model. Send these two messages in the same conversation, one after the other. Give it the data only in the second message, and do not give it your conclusion:
   1. `You are a reader who knows Camunda a little but was not part of this experiment. Read only <post path> and open the images it shows. List every place where you get lost: undefined terms, jumps in the story, numbers you cannot place. Do not suggest rewrites.`
   2. `Here are the notes and dashboards behind the post: <paths>. List claims that go further than the data, and numbers that differ between text, tables and the images enough to change the message. Quote each one.`
 - Check each finding against the data before changing the post.
-- For a comment that asks for more detail, add it only if the reader cannot follow the post or judge the result without it, and keep it short. Otherwise answer in the thread.
-- Read the post once from start to end after the last change, because single fixes break the story.
 - Create an issue for each open question that somebody should follow up on.
+- Read the post once from start to end after the last change, because single fixes break the story.
 - Run `make install` once and then `make build` in `chaos-days/` to check that the blog builds.
+
+After you open the PR:
+
+- For a comment that asks for more detail, add it only if the reader cannot follow the post or judge the result without it, and keep it short. Otherwise answer in the thread.
+- After a change that follows a comment, read the post again and run `make build` again.
