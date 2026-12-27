@@ -69,7 +69,7 @@ In each section:
 - **Style.** Write in the spirit of [Simplified Technical English](https://en.wikipedia.org/wiki/Simplified_Technical_English): short sentences, active voice, one statement per sentence, and the same word for the same thing. Say things directly, without aphorisms or punchlines. Use a list when a paragraph holds several separate facts, and keep prose where one step leads to the next.
 - **Terms.** Explain a term in the sentence that first uses it, once, and do not point ahead with "see below". For example: "On a bad day the cluster never recovers. We call such a cluster stuck."
 - **Numbers.** Keep the numbers the reader needs to follow the step, rounded. Do not show the same values in a table and in a chart. The text says what it means and does not repeat the values as bullets. Say whether a number is a total or a change.
-- **Configuration.** If the result depends on the configuration (sizing, version or setting comparisons), list the deviations from the defaults as `AGENTS.md` describes. If it does not, one sentence is enough.
+- **Configuration.** If the result depends on the configuration (sizing, version or setting comparisons), list the deviations from the defaults as [`AGENTS.md`](../../../AGENTS.md) describes. If it does not, one sentence is enough.
 - **Dates and names.** Give the month, not the day. Use one simple name for each run, variant or component, such as Run A, and check that it is technically right. Internal cluster names and customer names stay out.
 - **Commands and manifests.** Copy them from what actually ran, remove secrets and internal names, and say what you changed. Long ones go to an appendix or behind a link.
 
@@ -81,7 +81,7 @@ Copy this checklist into your reply. Tick an item only when the post passes it. 
 - [ ] Go through every "all", "only", "always", "confirmed" and "the cause", and find the measurement behind it. Narrow the sentence to what was measured.
 - [ ] Look for two values that change together and are presented as cause and effect. Mark an explanation that was not tested as a guess.
 - [ ] Compare the numbers between the text, the tables and the charts. Fix a difference that changes the message, and leave normal rounding alone.
-- [ ] Look for a fact or a calculation that appears more than once. Each appears once, as `AGENTS.md` describes.
+- [ ] Look for a fact or a calculation that appears more than once. Each appears once, as [`AGENTS.md`](../../../AGENTS.md) describes.
 - [ ] Find the answer in Actual to every expectation. If we had no expectation and only wanted to explore, the post says so.
 - [ ] Replace a vague reference, such as "see related posts", with the real link. The post makes sense without links that only work inside Camunda, such as Slack.
 - [ ] Check what others told us, such as a cloud provider. It is summarized without leaving out a part that changes the meaning, and without adding conclusions.
