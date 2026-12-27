@@ -81,6 +81,7 @@ Copy this checklist into your reply. Tick an item only when the post passes it. 
 - [ ] Go through every "all", "only", "always", "confirmed" and "the cause", and find the measurement behind it. Narrow the sentence to what was measured.
 - [ ] Look for two values that change together and are presented as cause and effect. Mark an explanation that was not tested as a guess.
 - [ ] Compare the numbers between the text, the tables and the charts. Fix a difference that changes the message, and leave normal rounding alone.
+- [ ] Open each chart and screenshot as an image, not only its Markdown line. The title, the unit and the names of the lines match the text, and the values that the text quotes can be read from it.
 - [ ] Look for a fact or a calculation that appears more than once. Each appears once, as [`AGENTS.md`](../../../AGENTS.md) describes.
 - [ ] Find the answer in Actual to every expectation. If we had no expectation and only wanted to explore, the post says so.
 - [ ] Replace a vague reference, such as "see related posts", with the real link. The post makes sense without links that only work inside Camunda, such as Slack.
@@ -89,8 +90,8 @@ Copy this checklist into your reply. Tick an item only when the post passes it. 
 ## 4. Review
 
 - Before you open the PR, let a fresh agent review the post. It takes the place of a reader who was not there. If a different model is available, use one from the mid or top tier that is not the one that wrote the post (for example Sonnet or Opus, not Haiku), and set it explicitly: a subagent started without a model setting usually uses the writer's model. In Claude Code, start the review as a subagent and set its `model`. In other tools, open a new session with that model. Send these two messages in the same conversation, one after the other. Give it the data only in the second message, and do not give it your conclusion:
-  1. `You are a reader who knows Camunda a little but was not part of this experiment. Read only <post path>. List every place where you get lost: undefined terms, jumps in the story, numbers you cannot place. Do not suggest rewrites.`
-  2. `Here are the notes and dashboards behind the post: <paths>. List claims that go further than the data, and numbers that differ between text, tables and charts enough to change the message. Quote each one.`
+  1. `You are a reader who knows Camunda a little but was not part of this experiment. Read only <post path> and open the images it shows. List every place where you get lost: undefined terms, jumps in the story, numbers you cannot place. Do not suggest rewrites.`
+  2. `Here are the notes and dashboards behind the post: <paths>. List claims that go further than the data, and numbers that differ between text, tables and the images enough to change the message. Quote each one.`
 - Check each finding against the data before changing the post.
 - For a comment that asks for more detail, add it only if the reader cannot follow the post or judge the result without it, and keep it short. Otherwise answer in the thread.
 - Read the post once from start to end after the last change, because single fixes break the story.
