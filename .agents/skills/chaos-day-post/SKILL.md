@@ -95,6 +95,7 @@ Before you open the PR:
   1. `You are a reader who knows Camunda a little but was not part of this experiment. Read only <post path> and open the images it shows. List every place where you get lost: undefined terms, jumps in the story, numbers you cannot place. Do not suggest rewrites.`
   2. `Here are the notes and dashboards behind the post: <paths>. List claims that go further than the data, and numbers that differ between text, tables and the images enough to change the message. Quote each one.`
 - Check each finding against the data before changing the post.
+- After the fixes, run the checklist in section 3 and the review again. Use a new agent, because one that has seen the first version is no longer a cold reader. Repeat until a run finds nothing to fix, and open the PR only then.
 - Create an issue for each open question that somebody should follow up on.
 - Read the post once from start to end after the last change, because single fixes break the story.
 - Run `make install` once and then `make build` in `chaos-days/` to check that the blog builds.
