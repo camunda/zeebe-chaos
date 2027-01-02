@@ -80,6 +80,17 @@ revise or review a post. It has the steps and the parts of a post. The rules in 
   a commit. Our load test setup is not the product default, and results measured with it can be
   skewed. If the result does not depend on it, one sentence is enough.
 
+### Choose the model for agent work
+
+Use a model from the mid or top tier, for example Sonnet or Opus, to write, review and fact-check.
+Use the smallest tier, for example Haiku, only for a trivial task. It checks facts and numbers
+weakly.
+
+- **Set the model explicitly for a subagent.** A subagent that is started without a model setting
+  usually uses the model of the agent that started it.
+- **Review with another model.** When an agent reviews what another agent wrote, use a different
+  model if one is available.
+
 ---
 
 ## Ownership
