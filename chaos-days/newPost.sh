@@ -18,7 +18,4 @@ else
   mkdir "$blogdir"
 fi
 
-cp templates/YYYY-MM-DD-template.md "$file"
-
-sed -i "s/YYYY-MM-DD/$currentDate/g" "$file"
-sed -i "s/TITLE/$title/g" "$file"
+sed -e "s/YYYY-MM-DD/$currentDate/g" -e "s/TITLE/$title/g" templates/YYYY-MM-DD-template.md > "$file"
